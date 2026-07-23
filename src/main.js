@@ -66,7 +66,7 @@ const STORY_PERIOD = 520;
 const TELEGRAPH_SPACING = 28;
 const DAY_NIGHT_DISTANCE = 2200;
 const AUDIO_EVENT_WINDOW = 120;
-const AUDIO_CLACK_SPACING = 3.25;
+const AUDIO_CLACK_SPACING = 6.2;
 
 const biomes = [
   {
@@ -535,9 +535,11 @@ const audioState = {
   enabled: false,
   ctx: null,
   master: null,
+  railGain: null,
   bridgeGain: null,
   eventGain: null,
   noiseBuffer: null,
+  railBuffers: null,
   lastWheelStep: -1,
   lastSignalIndex: -1,
   lastStationIndex: -1,
@@ -576,6 +578,60 @@ function createNoiseBuffer(ctx, seconds = 2) {
 
   for (let i = 0; i < data.length; i += 1) {
     data[i] = (Math.random() * 2 - 1) * 0.72;
+  }
+
+  return buffer;
+}
+
+function createRailImpactBuffer(ctx, variant) {
+  const isTock = variant === "tock";
+  const duration = isTock ? 0.15 : 0.105;
+  const sampleRate = ctx.sampleRate;
+  const buffer = ctx.createBuffer(1, Math.ceil(sampleRate * duration), sampleRate);
+  const data = buffer.getChannelData(0);
+  let randomState = isTock ? 0x64f12c9d : 0x2a6b7e15;
+  let previousNoise = 0;
+  let lowNoise = 0;
+
+  const nextNoise = () => {
+    randomState = (Math.imul(randomState, 1664525) + 1013904223) >>> 0;
+    return (randomState / 0xffffffff) * 2 - 1;
+  };
+
+  for (let i = 0; i < data.length; i += 1) {
+    const time = i / sampleRate;
+    const noise = nextNoise();
+    const brightNoise = noise - previousNoise * 0.72;
+    previousNoise = noise;
+    lowNoise += (noise - lowNoise) * (isTock ? 0.038 : 0.055);
+
+    const strikeEnvelope = Math.exp(-time * (isTock ? 54 : 78));
+    const bodyEnvelope = Math.exp(-time * (isTock ? 24 : 34));
+    const scrapeEnvelope = Math.exp(-time * (isTock ? 38 : 52));
+    const bodyFrequency = isTock ? 88 : 126;
+    const railFrequency = isTock ? 410 : 635;
+    const body =
+      Math.sin(Math.PI * 2 * bodyFrequency * time + Math.sin(time * 31) * 0.08) *
+      bodyEnvelope *
+      (isTock ? 0.2 : 0.13);
+    const railRing =
+      Math.sin(Math.PI * 2 * railFrequency * time + 0.4) *
+      Math.exp(-time * (isTock ? 47 : 63)) *
+      (isTock ? 0.075 : 0.09);
+    const grit =
+      brightNoise * strikeEnvelope * (isTock ? 0.48 : 0.62) +
+      lowNoise * bodyEnvelope * (isTock ? 0.42 : 0.28) +
+      noise * scrapeEnvelope * 0.035;
+    const microStrikeTime = isTock ? 0.009 : 0.006;
+    const microStrike =
+      time >= microStrikeTime
+        ? brightNoise *
+          Math.exp(-(time - microStrikeTime) * 155) *
+          (isTock ? 0.12 : 0.16)
+        : 0;
+    const fadeOut = 1 - smoothstep(duration * 0.78, duration, time);
+
+    data[i] = Math.tanh((grit + body + railRing + microStrike) * 1.35) * fadeOut * 0.78;
   }
 
   return buffer;
@@ -644,64 +700,82 @@ function playTone(options) {
   osc.stop(now + duration + 0.04);
 }
 
-function playClackTone(delay, frequency, gain, duration = 0.032) {
-  playTone({
-    delay,
-    duration,
-    frequency,
-    frequencyEnd: frequency * 0.62,
-    gain,
-    type: "triangle",
-    attack: 0.002
-  });
+function playRailImpact(variant, options = {}) {
+  if (!audioState.enabled || !audioState.ctx || !audioState.railBuffers) {
+    return;
+  }
+
+  const ctx = audioState.ctx;
+  const source = ctx.createBufferSource();
+  const filter = ctx.createBiquadFilter();
+  const gain = ctx.createGain();
+  const panner = typeof ctx.createStereoPanner === "function" ? ctx.createStereoPanner() : null;
+  const now = ctx.currentTime + (options.delay ?? 0);
+  const buffer = audioState.railBuffers[variant];
+  const playbackRate = options.playbackRate ?? 1;
+
+  source.buffer = buffer;
+  source.playbackRate.setValueAtTime(playbackRate, now);
+  filter.type = "lowpass";
+  filter.frequency.value = options.cutoff ?? (variant === "tock" ? 4300 : 5800);
+  filter.Q.value = 0.42;
+  gain.gain.setValueAtTime(options.gain ?? (variant === "tock" ? 0.27 : 0.235), now);
+
+  source.connect(filter);
+  if (panner) {
+    panner.pan.value = options.pan ?? 0;
+    filter.connect(panner);
+    panner.connect(gain);
+  } else {
+    filter.connect(gain);
+  }
+  gain.connect(options.destination ?? audioState.railGain);
+  source.start(now);
+  source.stop(now + buffer.duration / playbackRate + 0.025);
 }
 
 function playRailTickTock(stepIndex, bridgeAmount, tunnelAmount) {
-  const isTock = stepIndex % 2 === 1;
-  const gainLift = 1 + bridgeAmount * 0.34 + tunnelAmount * 0.18;
-  const mainFrequency = isTock ? THREE.MathUtils.lerp(470, 340, tunnelAmount) : THREE.MathUtils.lerp(940, 720, tunnelAmount);
-  const bodyFrequency = isTock ? THREE.MathUtils.lerp(205, 160, tunnelAmount) : THREE.MathUtils.lerp(360, 285, tunnelAmount);
-  const mainGain = (isTock ? 0.105 : 0.088) * gainLift;
-  const bodyGain = (isTock ? 0.058 : 0.038) * gainLift;
+  const pitchJitter = (seeded(stepIndex, 71) - 0.5) * 0.055;
+  const timingJitter = (seeded(stepIndex, 72) - 0.5) * 0.014;
+  const pairGap = 0.102 + timingJitter;
+  const gainLift = 1 + bridgeAmount * 0.12 + tunnelAmount * 0.07;
 
-  playTone({
-    duration: isTock ? 0.064 : 0.045,
-    frequency: mainFrequency,
-    frequencyEnd: mainFrequency * (isTock ? 0.62 : 0.7),
-    gain: mainGain,
-    type: isTock ? "triangle" : "square",
-    attack: 0.0015
+  playRailImpact("tick", {
+    gain: 0.225 * gainLift,
+    playbackRate: 1 + pitchJitter,
+    cutoff: THREE.MathUtils.lerp(5900, 4100, tunnelAmount),
+    pan: -0.1
+  });
+  playRailImpact("tock", {
+    delay: pairGap,
+    gain: 0.265 * gainLift,
+    playbackRate: 0.985 - pitchJitter * 0.45,
+    cutoff: THREE.MathUtils.lerp(4400, 3300, tunnelAmount),
+    pan: 0.1
   });
 
-  playTone({
-    delay: 0.014,
-    duration: isTock ? 0.072 : 0.055,
-    frequency: bodyFrequency,
-    frequencyEnd: bodyFrequency * 0.74,
-    gain: bodyGain,
-    type: "triangle",
-    attack: 0.002
-  });
-
-  playNoiseBurst({
-    delay: 0.002,
-    duration: isTock ? 0.012 : 0.008,
-    gain: isTock ? 0.006 : 0.004,
-    frequency: isTock ? 980 : 1700,
-    q: 14,
-    filterType: "bandpass",
-    attack: 0.001
-  });
-
-  if (bridgeAmount > 0.12) {
-    playTone({
-      delay: 0.018,
-      duration: 0.095,
-      gain: 0.025 * bridgeAmount,
-      frequency: isTock ? 118 : 142,
-      frequencyEnd: 88,
-      type: "triangle",
+  if (bridgeAmount > 0.1) {
+    playRailImpact("tock", {
+      delay: pairGap + 0.047,
+      gain: 0.035 * bridgeAmount,
+      playbackRate: 0.76,
+      cutoff: 1800,
       destination: audioState.bridgeGain
+    });
+  }
+
+  if (tunnelAmount > 0.16) {
+    playRailImpact("tick", {
+      delay: 0.082,
+      gain: 0.025 * tunnelAmount,
+      playbackRate: 0.91,
+      cutoff: 2600
+    });
+    playRailImpact("tock", {
+      delay: pairGap + 0.12,
+      gain: 0.018 * tunnelAmount,
+      playbackRate: 0.88,
+      cutoff: 2200
     });
   }
 }
@@ -723,8 +797,8 @@ function playWhistle(nightAmount) {
 }
 
 function playBranchClank() {
-  playClackTone(0, 840, 0.08, 0.045);
-  playClackTone(0.058, 520, 0.055, 0.055);
+  playRailImpact("tick", { gain: 0.18, playbackRate: 1.08, cutoff: 6200 });
+  playRailImpact("tock", { delay: 0.07, gain: 0.16, playbackRate: 0.9, cutoff: 4400 });
   playNoiseBurst({ delay: 0.01, duration: 0.008, gain: 0.007, frequency: 1600, q: 10, filterType: "bandpass", attack: 0.001 });
 }
 
@@ -752,20 +826,26 @@ function initAudioEngine() {
 
   audioState.ctx = ctx;
   audioState.noiseBuffer = createNoiseBuffer(ctx, 2.5);
+  audioState.railBuffers = {
+    tick: createRailImpactBuffer(ctx, "tick"),
+    tock: createRailImpactBuffer(ctx, "tock")
+  };
   audioState.master = ctx.createGain();
   audioState.master.gain.value = 0;
   audioState.master.connect(compressor);
   compressor.connect(ctx.destination);
 
+  audioState.railGain = ctx.createGain();
   audioState.bridgeGain = ctx.createGain();
   audioState.eventGain = ctx.createGain();
 
-  [audioState.bridgeGain, audioState.eventGain].forEach((gain) => {
+  [audioState.railGain, audioState.bridgeGain, audioState.eventGain].forEach((gain) => {
     gain.gain.value = 0;
     gain.connect(audioState.master);
   });
+  audioState.railGain.gain.value = 0.82;
   audioState.eventGain.gain.value = 1;
-  audioState.bridgeGain.gain.value = 0.72;
+  audioState.bridgeGain.gain.value = 0.62;
 
   audioState.initialized = true;
   return ctx;
@@ -788,7 +868,9 @@ async function toggleAudio() {
   if (audioState.enabled) {
     const tunnel = tunnelInfluence(distance + 8);
     const bridge = bridgeInfluence(distance + 8).amount;
-    playRailTickTock(Math.floor(distance / AUDIO_CLACK_SPACING), bridge, tunnel);
+    const wheelStep = Math.floor(distance / AUDIO_CLACK_SPACING);
+    audioState.lastWheelStep = wheelStep;
+    playRailTickTock(wheelStep, bridge, tunnel);
   }
 }
 
@@ -892,7 +974,8 @@ function updateAudio(delta, elapsed, currentBiome) {
   const cityDamping = currentBiome.id === "neonCity" ? 0.9 : 1;
 
   rampAudioParam(audioState.eventGain.gain, (0.92 + tunnel * 0.08 + curve * 0.04) * cityDamping, 0.08);
-  rampAudioParam(audioState.bridgeGain.gain, 0.62 + bridge * 0.32, 0.08);
+  rampAudioParam(audioState.railGain.gain, (0.8 + bridge * 0.08 + tunnel * 0.05) * cityDamping, 0.08);
+  rampAudioParam(audioState.bridgeGain.gain, 0.54 + bridge * 0.24, 0.08);
 
   updateAudioEvents();
   void delta;
