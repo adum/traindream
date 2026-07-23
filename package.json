@@ -1,0 +1,15 @@
+{
+  "name": "traindream",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "build": "node scripts/build-site.mjs",
+    "check": "node --check src/main.js && node --check server.mjs && node --check scripts/build-site.mjs",
+    "preview": "node server.mjs"
+  },
+  "dependencies": {
+    "three": "^0.165.0"
+  }
+}
