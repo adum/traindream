@@ -53,9 +53,18 @@ await Promise.all([
 ]);
 
 const sourceMain = await readFile(path.join(projectRoot, "src", "main.js"), "utf8");
+const sourceCinematic = await readFile(
+  path.join(projectRoot, "src", "cinematic.js"),
+  "utf8"
+);
 await writeFile(
   path.join(clientRoot, "app.js"),
   sourceMain.replaceAll("/node_modules/three/", "/vendor/"),
+  "utf8"
+);
+await writeFile(
+  path.join(clientRoot, "cinematic.js"),
+  sourceCinematic.replaceAll("/node_modules/three/", "/vendor/"),
   "utf8"
 );
 
@@ -67,6 +76,7 @@ function prepareProductionPage(sourceHtml, title, description) {
     )
     .replace('href="/src/styles.css"', 'href="/styles.css"')
     .replace('src="/src/main.js"', 'src="/app.js"')
+    .replace('src="/src/cinematic.js"', 'src="/cinematic.js"')
     .replace(
       /    <title>[^<]+<\/title>/,
       `    <meta property="og:type" content="website" />
