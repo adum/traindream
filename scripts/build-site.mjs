@@ -59,38 +59,56 @@ await writeFile(
   "utf8"
 );
 
-const sourceHtml = await readFile(path.join(projectRoot, "index.html"), "utf8");
-const productionHtml = sourceHtml
-  .replace(
-    '"/node_modules/three/build/three.module.js"',
-    '"/vendor/build/three.module.js"'
-  )
-  .replace('href="/src/styles.css"', 'href="/styles.css"')
-  .replace('src="/src/main.js"', 'src="/app.js"')
-  .replace(
-    "    <title>Traindream</title>",
-    `    <meta property="og:type" content="website" />
-    <meta property="og:title" content="Traindream" />
+function prepareProductionPage(sourceHtml, title, description) {
+  return sourceHtml
+    .replace(
+      '"/node_modules/three/build/three.module.js"',
+      '"/vendor/build/three.module.js"'
+    )
+    .replace('href="/src/styles.css"', 'href="/styles.css"')
+    .replace('src="/src/main.js"', 'src="/app.js"')
+    .replace(
+      /    <title>[^<]+<\/title>/,
+      `    <meta property="og:type" content="website" />
+    <meta property="og:title" content="${title}" />
     <meta
       property="og:description"
-      content="An endless procedural steam train journey through changing worlds."
+      content="${description}"
     />
     <meta property="og:image" content="__ORIGIN__/og.png" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Traindream" />
+    <meta name="twitter:title" content="${title}" />
     <meta
       name="twitter:description"
-      content="An endless procedural steam train journey through changing worlds."
+      content="${description}"
     />
     <meta name="twitter:image" content="__ORIGIN__/og.png" />
-    <title>Traindream</title>`
-  );
+    <title>${title}</title>`
+    );
+}
+
+const sourceHtml = await readFile(path.join(projectRoot, "index.html"), "utf8");
+const cinematicSourceHtml = await readFile(
+  path.join(projectRoot, "cinematic", "index.html"),
+  "utf8"
+);
+const productionHtml = prepareProductionPage(
+  sourceHtml,
+  "Traindream",
+  "An endless procedural steam train journey through changing worlds."
+);
+const cinematicProductionHtml = prepareProductionPage(
+  cinematicSourceHtml,
+  "Traindream Cinematic",
+  "A cinematic steam-train journey from a low-poly mountain wilderness into a rain-soaked neon city."
+);
 
 const workerSource = `const pageTemplate = ${JSON.stringify(productionHtml)};
+const cinematicPageTemplate = ${JSON.stringify(cinematicProductionHtml)};
 
-function pageResponse(request) {
+function pageResponse(request, template = pageTemplate) {
   const origin = new URL(request.url).origin;
-  const html = pageTemplate.replaceAll("__ORIGIN__", origin);
+  const html = template.replaceAll("__ORIGIN__", origin);
 
   return new Response(html, {
     headers: {
@@ -110,13 +128,26 @@ export default {
       return pageResponse(request);
     }
 
+    if (
+      url.pathname === "/cinematic" ||
+      url.pathname === "/cinematic/" ||
+      url.pathname === "/cinematic/index.html"
+    ) {
+      return pageResponse(request, cinematicPageTemplate);
+    }
+
     const assetResponse = await env.ASSETS.fetch(request);
     if (assetResponse.status !== 404) {
       return assetResponse;
     }
 
     if ((request.headers.get("accept") || "").includes("text/html")) {
-      return pageResponse(request);
+      return pageResponse(
+        request,
+        url.pathname.startsWith("/cinematic")
+          ? cinematicPageTemplate
+          : pageTemplate
+      );
     }
 
     return assetResponse;

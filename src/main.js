@@ -3,6 +3,9 @@ import { EffectComposer } from "/node_modules/three/examples/jsm/postprocessing/
 import { RenderPass } from "/node_modules/three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "/node_modules/three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
+const CINEMATIC_MODE =
+  document.body.classList.contains("cinematic") ||
+  window.location.pathname.startsWith("/cinematic");
 const canvas = document.querySelector("#world");
 const biomeName = document.querySelector("#biomeName");
 const distanceReadout = document.querySelector("#distanceReadout");
@@ -19,13 +22,13 @@ renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.02;
+renderer.toneMappingExposure = CINEMATIC_MODE ? 1.1 : 1.02;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x9fc2d1);
-scene.fog = new THREE.FogExp2(0x9db6b6, 0.0115);
+scene.fog = new THREE.FogExp2(0x9db6b6, CINEMATIC_MODE ? 0.0088 : 0.0115);
 
-const camera = new THREE.PerspectiveCamera(57, 1, 0.1, 420);
+const camera = new THREE.PerspectiveCamera(CINEMATIC_MODE ? 50 : 57, 1, 0.1, 420);
 camera.position.set(0, 8.6, -14.5);
 
 const ambient = new THREE.HemisphereLight(0xbdd7ff, 0x4c3729, 2.35);
@@ -46,16 +49,21 @@ scene.add(sun);
 const composer = new EffectComposer(renderer);
 composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 composer.addPass(new RenderPass(scene, camera));
-const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.18, 0.42, 0.72);
-bloomPass.enabled = false;
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  CINEMATIC_MODE ? 0.36 : 0.18,
+  CINEMATIC_MODE ? 0.58 : 0.42,
+  CINEMATIC_MODE ? 0.58 : 0.72
+);
+bloomPass.enabled = CINEMATIC_MODE;
 composer.addPass(bloomPass);
 
 const BIOME_LENGTH = 430;
 const TRANSITION_LENGTH = 115;
 const CHUNK_LENGTH = 54;
-const CHUNK_WIDTH = 70;
-const TRACK_FRONT = 230;
-const TRACK_BACK = 70;
+const CHUNK_WIDTH = CINEMATIC_MODE ? 86 : 70;
+const TRACK_FRONT = CINEMATIC_MODE ? 285 : 230;
+const TRACK_BACK = CINEMATIC_MODE ? 82 : 70;
 const TRACK_SEGMENT_SPACING = 1.25;
 const TRAIN_SPEED = 18.5;
 const BRANCH_PERIOD = 245;
@@ -154,6 +162,7 @@ const biomes = [
     trackBed: 0x655f52
   }
 ];
+const biomeById = new Map(biomes.map((biome) => [biome.id, biome]));
 
 const materials = {
   rail: new THREE.MeshStandardMaterial({ color: 0xb8c4c0, roughness: 0.42, metalness: 0.7 }),
@@ -476,6 +485,100 @@ const propMaterials = {
   citySkybridge: new THREE.MeshStandardMaterial({ color: 0x202a36, roughness: 0.34, metalness: 0.38 })
 };
 
+function buildCinematicSky() {
+  const material = new THREE.ShaderMaterial({
+    vertexShader: `
+      varying vec3 vDirection;
+      void main() {
+        vDirection = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec3 vDirection;
+      void main() {
+        vec3 direction = normalize(vDirection);
+        float height = smoothstep(-0.16, 0.78, direction.y);
+        float citySide = 1.0 - smoothstep(-0.22, 0.52, direction.x);
+        float horizon = pow(1.0 - abs(direction.y), 3.2);
+
+        vec3 warmHorizon = vec3(0.56, 0.24, 0.14);
+        vec3 warmZenith = vec3(0.13, 0.09, 0.2);
+        vec3 coolHorizon = vec3(0.1, 0.2, 0.34);
+        vec3 coolZenith = vec3(0.018, 0.045, 0.105);
+        vec3 warmSky = mix(warmHorizon, warmZenith, height);
+        vec3 coolSky = mix(coolHorizon, coolZenith, height);
+        vec3 color = mix(warmSky, coolSky, citySide);
+
+        vec3 sunDirection = normalize(vec3(0.58, 0.02, 0.82));
+        float sunDisc = pow(max(dot(direction, sunDirection), 0.0), 1700.0);
+        float sunGlow = pow(max(dot(direction, sunDirection), 0.0), 58.0);
+        color += vec3(0.85, 0.32, 0.1) * sunGlow * 0.12;
+        color += vec3(1.0, 0.7, 0.34) * sunDisc * 0.92;
+
+        vec3 moonDirection = normalize(vec3(-0.52, 0.3, 0.8));
+        float moonDisc = pow(max(dot(direction, moonDirection), 0.0), 920.0);
+        float moonGlow = pow(max(dot(direction, moonDirection), 0.0), 120.0);
+        color += vec3(0.64, 0.78, 1.0) * moonGlow * 0.18;
+        color += vec3(0.88, 0.94, 1.0) * moonDisc * 1.25;
+
+        float cloudGrain =
+          sin(direction.x * 36.0 + direction.y * 17.0) *
+          sin(direction.z * 29.0 - direction.y * 21.0);
+        color += vec3(0.12, 0.1, 0.14) * cloudGrain * horizon * 0.08;
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `,
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false
+  });
+  const sky = new THREE.Mesh(new THREE.SphereGeometry(355, 40, 22), material);
+  sky.frustumCulled = false;
+  sky.renderOrder = -1000;
+  scene.add(sky);
+
+  const warmFill = new THREE.DirectionalLight(0xff9a62, 1.05);
+  warmFill.position.set(-10, 7, 5);
+  const coolFill = new THREE.DirectionalLight(0x67a8ff, 0.48);
+  coolFill.position.set(10, 9, 7);
+  scene.add(warmFill, coolFill);
+}
+
+function applyCinematicArtDirection() {
+  materials.trainRed.color.setHex(0x263b32);
+  materials.trainRed.roughness = 0.48;
+  materials.trainCream.color.setHex(0xd8ad62);
+  materials.trainDark.color.setHex(0x111817);
+  materials.trainMetal.color.setHex(0x77827e);
+  materials.trainBrass.color.setHex(0xe1ae54);
+  materials.trainBrass.roughness = 0.22;
+  materials.rail.color.setHex(0xd0d4ca);
+  materials.sleeper.color.setHex(0x35241c);
+  materials.ballast.color.setHex(0x4e5350);
+  materials.smoke.color.setHex(0xe9dcc5);
+
+  propMaterials.forestLeaf.color.setHex(0x17432e);
+  propMaterials.mountainPine.color.setHex(0x204c39);
+  propMaterials.mountainRock.color.setHex(0x59605d);
+  propMaterials.mountainSnow.color.setHex(0xe5e2d5);
+  propMaterials.cityTower.color.setHex(0x172633);
+  propMaterials.cityTowerDark.color.setHex(0x080f18);
+  propMaterials.cityGlass.color.setHex(0x143d52);
+
+  [...Object.values(materials), ...Object.values(propMaterials)].forEach((material) => {
+    if (material?.isMeshStandardMaterial || material?.isMeshLambertMaterial) {
+      material.flatShading = true;
+      material.needsUpdate = true;
+    }
+  });
+}
+
+if (CINEMATIC_MODE) {
+  applyCinematicArtDirection();
+  buildCinematicSky();
+}
+
 const root = new THREE.Group();
 scene.add(root);
 
@@ -526,7 +629,15 @@ const nightFogColor = new THREE.Color(0x121821);
 const moonLightColor = new THREE.Color(0xb8cef2);
 const sunLightColor = new THREE.Color(0xfff1c9);
 const lightingState = { day: 1, night: 0, phase: 0 };
-const startDistance = Math.max(0, Number(new URLSearchParams(window.location.search).get("start")) || 0);
+const requestedStart = Number(new URLSearchParams(window.location.search).get("start"));
+const startDistance = Math.max(
+  0,
+  Number.isFinite(requestedStart) && requestedStart > 0
+    ? requestedStart
+    : CINEMATIC_MODE
+      ? 1635
+      : 0
+);
 let distance = startDistance;
 let lastBiomeId = "";
 const audioState = {
@@ -1233,7 +1344,7 @@ function buildTrack() {
   railSegments.receiveShadow = true;
   group.add(railSegments);
 
-  const tieCount = 290;
+  const tieCount = Math.ceil((TRACK_FRONT + TRACK_BACK) / 1.05) + 8;
   const tieGeometry = new THREE.BoxGeometry(2.75, 0.15, 0.24);
   const ties = new THREE.InstancedMesh(tieGeometry, materials.sleeper, tieCount);
   ties.castShadow = true;
@@ -1873,9 +1984,10 @@ function terrainProfile(lateral, absoluteZ, chunkIndex) {
     tunnelShoulder;
   const city = biomeInfluence(absoluteZ, "neonCity");
   if (city > 0) {
+    const cityShape = CINEMATIC_MODE && lateral > 0 ? city * 0.12 : city;
     const cityTexture = Math.sin(absoluteZ * 0.13 + lateral * 0.21) * 0.06 + Math.cos(lateral * 0.42) * 0.05;
     const cityGrade = cityTexture * trackBlend + ridge * 0.16;
-    height = THREE.MathUtils.lerp(height, cityGrade, city * 0.88);
+    height = THREE.MathUtils.lerp(height, cityGrade, cityShape * 0.88);
   }
   const bridge = bridgeInfluence(absoluteZ);
 
@@ -1948,10 +2060,25 @@ function buildTerrainGeometry(chunkIndex, biome) {
       }
       const city = biomeInfluence(absoluteZ, "neonCity");
       if (city > 0) {
+        const cityColorAmount =
+          CINEMATIC_MODE && lateral > 0
+            ? city * 0.08
+            : CINEMATIC_MODE
+              ? Math.min(1, city * 1.65)
+              : city;
         const laneGlow = 1 - smoothstep(0.24, 0.95, Math.abs(Math.sin(lateral * 1.15 + absoluteZ * 0.04)));
         tmpColor
-          .lerp(tmpColorB.set(0x121922), city * 0.68)
-          .lerp(tmpColorB.set(0x273242), city * laneGlow * 0.12);
+          .lerp(tmpColorB.set(0x121922), cityColorAmount * 0.68)
+          .lerp(tmpColorB.set(0x273242), cityColorAmount * laneGlow * 0.12);
+        if (CINEMATIC_MODE && lateral > 0) {
+          const mountainNature = biomeInfluence(absoluteZ, "mountain");
+          const natureAmount =
+            Math.min(1, city * 1.7 + mountainNature * 0.42) *
+            smoothstep(1.5, 16, lateral);
+          tmpColor
+            .lerp(tmpColorB.set(0x28583a), natureAmount * 0.68)
+            .lerp(tmpColorB.set(0x183827), profile.ridge * natureAmount * 0.38);
+        }
       }
       colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
@@ -1988,7 +2115,7 @@ function createTerrainChunk(chunkIndex) {
 
   const terrainMaterial = new THREE.MeshLambertMaterial({
     vertexColors: true,
-    roughness: 1
+    flatShading: CINEMATIC_MODE
   });
   const terrain = new THREE.Mesh(buildTerrainGeometry(chunkIndex, biome), terrainMaterial);
   terrain.receiveShadow = true;
@@ -1996,24 +2123,47 @@ function createTerrainChunk(chunkIndex) {
   terrain.userData.disposableMaterial = true;
   group.add(terrain);
 
-  const propCount = biome.id === "neonCity" ? 68 : biome.id === "wetland" ? 44 : biome.id === "mountain" ? 30 : 36;
+  const basePropCount = biome.id === "neonCity" ? 68 : biome.id === "wetland" ? 44 : biome.id === "mountain" ? 30 : 36;
+  const chunkCityAmount = biomeInfluence(
+    chunkIndex * CHUNK_LENGTH + CHUNK_LENGTH / 2,
+    "neonCity"
+  );
+  const propCount =
+    CINEMATIC_MODE && chunkCityAmount > 0.08
+      ? 92
+      : CINEMATIC_MODE
+        ? Math.round(basePropCount * 1.38)
+        : basePropCount;
   for (let i = 0; i < propCount; i += 1) {
     const side = seeded(chunkIndex, i * 9.1) > 0.5 ? 1 : -1;
-    const lateral =
-      biome.id === "neonCity"
-        ? side * (6.4 + seeded(chunkIndex, i * 2.33) * 26.2)
-        : side * (4.8 + seeded(chunkIndex, i * 2.33) * 28.5);
     const z = -CHUNK_LENGTH / 2 + seeded(chunkIndex, i * 5.67) * CHUNK_LENGTH;
     const absoluteZ = chunkIndex * CHUNK_LENGTH + CHUNK_LENGTH / 2 + z;
+    const cityAmount = biomeInfluence(absoluteZ, "neonCity");
+    let propBiome = biome;
+
+    if (CINEMATIC_MODE && cityAmount > 0.08) {
+      propBiome =
+        side < 0
+          ? biomeById.get("neonCity")
+          : biomeById.get("forest");
+    }
+
+    const isCityProp = propBiome.id === "neonCity";
+    const lateral =
+      isCityProp
+        ? side * (6.4 + seeded(chunkIndex, i * 2.33) * 26.2)
+        : side * (4.8 + seeded(chunkIndex, i * 2.33) * 28.5);
     const y = terrainHeight(lateral, absoluteZ, chunkIndex);
     const worldX = trackCenterX(absoluteZ) + lateral;
-    const prop = createBiomeProp(biome, chunkIndex, i);
+    const prop = createBiomeProp(propBiome, chunkIndex, i);
     prop.position.set(worldX, y, z);
     prop.rotation.y =
-      biome.id === "neonCity"
+      isCityProp
         ? Math.round(seeded(chunkIndex, i * 4.12) * 3) * (Math.PI / 2)
         : seeded(chunkIndex, i * 4.12) * Math.PI * 2;
-    const scale = biome.id === "neonCity" ? 0.72 + seeded(chunkIndex, i * 12.4) * 0.62 : 0.72 + seeded(chunkIndex, i * 12.4) * 1.55;
+    const scale = isCityProp
+      ? (CINEMATIC_MODE ? 0.86 : 0.72) + seeded(chunkIndex, i * 12.4) * (CINEMATIC_MODE ? 0.78 : 0.62)
+      : (CINEMATIC_MODE ? 0.88 : 0.72) + seeded(chunkIndex, i * 12.4) * (CINEMATIC_MODE ? 1.82 : 1.55);
     prop.scale.setScalar(scale);
     group.add(prop);
   }
@@ -2022,7 +2172,7 @@ function createTerrainChunk(chunkIndex) {
     addWaterPatches(group, chunkIndex);
   }
 
-  if (biome.id === "neonCity") {
+  if (biome.id === "neonCity" || (CINEMATIC_MODE && biomeInfluence(chunkIndex * CHUNK_LENGTH + CHUNK_LENGTH / 2, "neonCity") > 0.2)) {
     addCityTracksideDetails(group, chunkIndex);
   }
 
@@ -2133,6 +2283,20 @@ function buildCityTower(chunkIndex, propIndex, roll) {
   const baseMaterial = seeded(seed, 14) > 0.42 ? propMaterials.cityTower : propMaterials.cityTowerDark;
 
   addBox(group, [width, height, depth], [0, height * 0.5, 0], baseMaterial);
+
+  if (CINEMATIC_MODE) {
+    const canopyCount = isMegaTower ? 3 : 2;
+    for (let level = 0; level < canopyCount; level += 1) {
+      const canopyY = height * (0.38 + level * (isMegaTower ? 0.22 : 0.3));
+      const taper = 1 - level * 0.1;
+      addBox(
+        group,
+        [width * 1.22 * taper, 0.1, depth * 1.2 * taper],
+        [0, canopyY, 0],
+        propMaterials.cityTowerDark
+      );
+    }
+  }
 
   if (isMegaTower && seeded(seed, 15) > 0.5) {
     const capHeight = 1.2 + seeded(seed, 16) * 2.2;
@@ -2390,13 +2554,14 @@ function addCityTracksideDetails(group, chunkIndex) {
   const chunkEnd = chunkStart + CHUNK_LENGTH;
   const cityStep = 6.2;
   const start = Math.ceil(chunkStart / cityStep) * cityStep;
+  const citySides = CINEMATIC_MODE ? [-1] : [-1, 1];
 
   for (let worldZ = start; worldZ <= chunkEnd; worldZ += cityStep) {
     if (biomeInfluence(worldZ, "neonCity") < 0.34) {
       continue;
     }
 
-    [-1, 1].forEach((side) => {
+    citySides.forEach((side) => {
       const roadLateral = side * 4.92;
       const roadY = terrainHeight(roadLateral, worldZ, chunkIndex);
       addPathBox(group, chunkCenterZ, worldZ, roadLateral, roadY + 0.035, [2.5, 0.055, cityStep * 0.92], materials.cityAsphalt, false);
@@ -2417,7 +2582,7 @@ function addCityTracksideDetails(group, chunkIndex) {
     });
 
     if (Math.floor(worldZ / 18.6) !== Math.floor((worldZ - cityStep) / 18.6)) {
-      [-1, 1].forEach((side) => {
+      citySides.forEach((side) => {
         const poleLateral = side * 3.9;
         const poleY = terrainHeight(poleLateral, worldZ, chunkIndex);
         addPathBox(group, chunkCenterZ, worldZ, poleLateral, poleY + 1.2, [0.08, 2.4, 0.08], materials.signalPost);
@@ -3058,6 +3223,53 @@ function updateFlyingTraffic(elapsed, originX, viewAngle) {
 function updateAtmosphere(currentBiome, elapsed) {
   const cycle = dayNightAt(distance);
   const cityAmount = biomeInfluence(distance + 36, "neonCity");
+
+  if (CINEMATIC_MODE) {
+    const twilightBreath = 0.5 + Math.sin(distance * 0.0017) * 0.5;
+    lightingState.day = 0.54 + twilightBreath * 0.08;
+    lightingState.night = 0.66 + (1 - twilightBreath) * 0.1;
+    lightingState.phase = cycle.phase;
+
+    scene.background.setHex(0x111a29);
+    scene.fog.color
+      .copy(currentBiome.fog)
+      .lerp(tmpColor.setHex(0x273548), 0.56 + cityAmount * 0.18);
+    renderer.toneMappingExposure = 1.08 - cityAmount * 0.04;
+
+    ambient.color.setHex(0xa9c7e3);
+    ambient.groundColor.setHex(0x342d2b);
+    ambient.intensity = 1.56 + cityAmount * 0.12;
+
+    sun.color.setHex(0xffb06f);
+    sun.intensity = 3.35;
+    sun.position.set(-11, 9.5, -6);
+
+    materials.stars.opacity = 0.38 + cityAmount * 0.18;
+    materials.window.emissiveIntensity = 1.35;
+    materials.tunnelLamp.emissiveIntensity = 2.2;
+    materials.signalGreen.emissiveIntensity = 2.7;
+    materials.signalAmber.emissiveIntensity = 2.65;
+    materials.signalRed.emissiveIntensity = 2.8;
+    materials.lampWarm.emissiveIntensity = 2.45;
+    materials.rearLantern.emissiveIntensity = 3.25;
+    propMaterials.cityWindowCyan.emissiveIntensity = 3.5 + cityAmount * 1.1;
+    propMaterials.cityWindowPink.emissiveIntensity = 3.35 + cityAmount * 1.15;
+    propMaterials.cityWindowAmber.emissiveIntensity = 2.75 + cityAmount * 0.9;
+
+    bloomPass.enabled = true;
+    bloomPass.threshold = THREE.MathUtils.lerp(0.62, 0.38, cityAmount);
+    bloomPass.strength = THREE.MathUtils.clamp(
+      0.28 + cityAmount * 0.48 + weather.intensity * 0.13,
+      0.28,
+      0.78
+    );
+    bloomPass.radius = 0.48 + cityAmount * 0.14;
+    materials.ballast.color.lerp(trackBedColor.set(currentBiome.trackBed), 0.018);
+    updateDistantSilhouettes(currentBiome, elapsed);
+    updateCloudLayer(currentBiome, elapsed);
+    return;
+  }
+
   const skyNightBlend = Math.max(cycle.night * 0.88, cityAmount * 0.52 + cycle.night * 0.22);
   const fogNightBlend = Math.max(cycle.night * 0.74, cityAmount * 0.48 + cycle.night * 0.16);
   lightingState.day = cycle.day;
@@ -3158,10 +3370,15 @@ function updateSmoke(delta) {
     }
     particle.mesh.position.copy(particle.origin).addScaledVector(particle.velocity, particle.age);
     particle.mesh.position.x += Math.sin(distance * 0.08 + particle.age * 2.7) * 0.12;
-    const scale = THREE.MathUtils.lerp(0.1, 1.32, t);
+    const scale = THREE.MathUtils.lerp(
+      CINEMATIC_MODE ? 0.08 : 0.1,
+      CINEMATIC_MODE ? 0.96 : 1.32,
+      t
+    );
     particle.mesh.scale.set(scale * (1.08 + t * 0.48), scale * (0.66 + t * 0.18), scale * (0.96 + t * 0.36));
     particle.mesh.rotation.y += delta * (0.18 + particle.velocity.x * 0.2);
-    particle.mesh.material.opacity = smoothstep(0.02, 0.2, t) * (1 - t) * 0.18;
+    particle.mesh.material.opacity =
+      smoothstep(0.02, 0.2, t) * (1 - t) * (CINEMATIC_MODE ? 0.12 : 0.18);
   });
 }
 
@@ -3254,15 +3471,25 @@ function updateWeather(delta, elapsed, currentBiome) {
     updatePointWeather(elapsed, weather.intensity, weather.kind);
   }
 
-  scene.fog.density = 0.0115 + lightingState.night * 0.0045 + weather.intensity * (weather.kind === "dust" ? 0.006 : 0.0035);
+  const baseFog = CINEMATIC_MODE ? 0.0082 : 0.0115;
+  const nightFog = CINEMATIC_MODE ? lightingState.night * 0.0026 : lightingState.night * 0.0045;
+  scene.fog.density =
+    baseFog +
+    nightFog +
+    weather.intensity * (weather.kind === "dust" ? 0.006 : CINEMATIC_MODE ? 0.0028 : 0.0035);
 }
 
 function updateCamera() {
   const mobile = window.innerWidth < 720;
-  camera.fov = mobile ? 64 : 57;
+  camera.fov = CINEMATIC_MODE ? (mobile ? 60 : 52) : mobile ? 64 : 57;
   camera.updateProjectionMatrix();
-  camera.position.set(0, mobile ? 9.6 : 8.6, mobile ? -17.2 : -14.5);
-  lookTarget.set(0, 1.1, mobile ? 6.8 : 5.5);
+  if (CINEMATIC_MODE) {
+    camera.position.set(0, mobile ? 9.4 : 8.35, mobile ? -18.2 : -16.4);
+    lookTarget.set(0, 1.35, mobile ? 9.2 : 8.6);
+  } else {
+    camera.position.set(0, mobile ? 9.6 : 8.6, mobile ? -17.2 : -14.5);
+    lookTarget.set(0, 1.1, mobile ? 6.8 : 5.5);
+  }
   camera.lookAt(lookTarget);
 }
 
