@@ -11,16 +11,48 @@ const biomeName = document.querySelector("#biomeName");
 const distanceReadout = document.querySelector("#distanceReadout");
 const audioToggle = document.querySelector("#audioToggle");
 const audioStatus = document.querySelector("#audioStatus");
+const pauseToggle = document.querySelector("#pauseToggle");
+const performanceReadout = document.querySelector("#performanceReadout");
+const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+let paused = reducedMotion;
+let speedMultiplier = 1;
+let simulationTime = 0;
+let sceneReady = false;
+let contextLost = false;
+let renderRequested = true;
+let adaptiveScale = 1;
+let qualityLevel = 2;
+let lastFrameTime = 0;
+let hudTimer = 0;
+let frameCount = 0;
+let frameWindowStart = 0;
+let slowWindows = 0;
+let fastWindows = 0;
+let toastTimer;
+const frameSamples = [];
+const windTime = { value: 0 };
+const neonMaterials = new Map();
 
-const renderer = new THREE.WebGLRenderer({
-  canvas,
-  antialias: true,
-  powerPreference: "high-performance"
-});
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+function showSceneError(message) {
+  const error = document.querySelector("#sceneError");
+  if (error) {
+    error.hidden = false;
+    document.querySelector("#errorMessage").textContent = message;
+  }
+}
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
+} catch (error) {
+  showSceneError("This journey needs WebGL. Enable hardware acceleration in your browser, then try again.");
+  throw error;
+}
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.info.autoReset = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = CINEMATIC_MODE ? 1.1 : 1.02;
 
@@ -37,7 +69,8 @@ scene.add(ambient);
 const sun = new THREE.DirectionalLight(0xfff1c9, 4.4);
 sun.position.set(-7, 15, -8);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.normalBias = 0.035;
 sun.shadow.camera.near = 1;
 sun.shadow.camera.far = 44;
 sun.shadow.camera.left = -18;
@@ -47,7 +80,7 @@ sun.shadow.camera.bottom = -14;
 scene.add(sun);
 
 const composer = new EffectComposer(renderer);
-composer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+composer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
 composer.addPass(new RenderPass(scene, camera));
 const bloomPass = new UnrealBloomPass(
   new THREE.Vector2(window.innerWidth, window.innerHeight),
@@ -485,6 +518,105 @@ const propMaterials = {
   citySkybridge: new THREE.MeshStandardMaterial({ color: 0x202a36, roughness: 0.34, metalness: 0.38 })
 };
 
+function buildJourneySky() {
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      uHorizon: { value: new THREE.Color(0xa7c7d0) },
+      uZenith: { value: new THREE.Color(0x467da1) },
+      uNight: { value: 0 }, uTime: { value: 0 }
+    },
+    vertexShader: `varying vec3 vDirection;
+      void main() { vDirection = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `
+      uniform vec3 uHorizon, uZenith; uniform float uNight, uTime;
+      varying vec3 vDirection;
+      void main() {
+        vec3 d = normalize(vDirection);
+        vec3 color = mix(uHorizon, uZenith, smoothstep(-0.03, 0.72, d.y));
+        vec3 sun = normalize(vec3(-0.6, 0.31, 0.85));
+        float sunDot = max(0.0, dot(d, sun));
+        color += vec3(1.0, 0.72, 0.35) * pow(sunDot, 18.0) * 0.16 * (1.0 - uNight);
+        color += vec3(1.0, 0.86, 0.58) * smoothstep(0.9984, 0.9990, sunDot) * (1.0 - uNight);
+        float moonDot = max(0.0, dot(d, normalize(vec3(0.52, 0.48, 0.84))));
+        color += vec3(0.62, 0.8, 1.0) * (pow(moonDot, 100.0) * 0.1 + smoothstep(0.9986, 0.9991, moonDot)) * uNight;
+        gl_FragColor = vec4(color, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    side: THREE.BackSide, depthWrite: false, fog: false
+  });
+  const mesh = new THREE.Mesh(new THREE.SphereGeometry(350, 24, 12), material);
+  mesh.frustumCulled = false;
+  mesh.renderOrder = -1000;
+  scene.add(mesh);
+  return mesh;
+}
+
+function buildBirds() {
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0.25, 1.1, 0, -0.22, 0.25, 0, -0.13], 3));
+  const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshBasicMaterial({ color: 0x1f3542, side: THREE.DoubleSide }), 28);
+  mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+function buildFireflies() {
+  const positions = new Float32Array(90 * 3);
+  for (let i = 0; i < 90; i++) {
+    positions[i * 3] = (seeded(i, 103) > 0.5 ? 1 : -1) * (4 + seeded(i, 105) * 22);
+    positions[i * 3 + 1] = 0.8 + seeded(i, 104) * 5;
+    positions[i * 3 + 2] = seeded(i, 106) * 120;
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  const material = new THREE.ShaderMaterial({
+    uniforms: { uTime: windTime, uTravel: { value: 0 }, uOpacity: { value: 0 }, uRatio: { value: 1 } },
+    vertexShader: `uniform float uTime, uTravel, uRatio; varying float vPulse;
+      void main() {
+        vec3 p = position;
+        p.z = mod(p.z - uTravel, 120.0) - 15.0;
+        p.x += sin(uTime + p.y * 4.0) * 0.8;
+        p.y += sin(uTime * 0.6 + p.x) * 0.4;
+        vPulse = 0.35 + 0.65 * pow(0.5 + 0.5 * sin(uTime * 2.0 + position.z), 3.0);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_Position = projectionMatrix * mv;
+        gl_PointSize = clamp(80.0 / -mv.z, 1.5, 5.0) * uRatio;
+      }`,
+    fragmentShader: `uniform float uOpacity; varying float vPulse;
+      void main() { float r = length(gl_PointCoord - 0.5) * 2.0;
+        gl_FragColor = vec4(0.85, 1.0, 0.46, (1.0 - smoothstep(0.0, 1.0, r)) * uOpacity * vPulse); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending
+  });
+  const mesh = new THREE.Points(geometry, material);
+  mesh.frustumCulled = false;
+  return mesh;
+}
+
+function updateWildlife(elapsed, currentBiome) {
+  const nature = currentBiome.id === "forest" || currentBiome.id === "wetland" || currentBiome.id === "prairie";
+  birds.visible = nature && lightingState.night < 0.7;
+  if (birds.visible) {
+    for (let i = 0; i < 14; i++) {
+      const phase = elapsed * 0.085 + i * 0.16;
+      const x = Math.sin(phase) * 20 + Math.sin(i * 2.7) * 10;
+      const y = 14 + Math.sin(i * 3.1) * 3 + Math.sin(elapsed * 0.4 + i) * 0.8;
+      const z = 64 + Math.cos(phase) * 26 + i * 1.4;
+      for (let wing = 0; wing < 2; wing++) {
+        const flap = Math.sin(elapsed * 5.2 + i * 0.7) * 0.6;
+        tmpEuler.set(0, phase + Math.PI / 2, wing === 0 ? flap : Math.PI - flap);
+        tmpQuaternion.setFromEuler(tmpEuler);
+        tmpMatrix.compose(tmpPosition.set(x, y, z), tmpQuaternion, tmpScale);
+        birds.setMatrixAt(i * 2 + wing, tmpMatrix);
+      }
+    }
+    birds.instanceMatrix.needsUpdate = true;
+  }
+  fireflies.visible = nature && lightingState.night > 0.15;
+  fireflies.material.uniforms.uOpacity.value = lightingState.night * 0.8;
+  fireflies.material.uniforms.uTravel.value = distance % 120;
+}
+
 function buildCinematicSky() {
   const material = new THREE.ShaderMaterial({
     vertexShader: `
@@ -579,6 +711,27 @@ if (CINEMATIC_MODE) {
   buildCinematicSky();
 }
 
+const journeySky = CINEMATIC_MODE ? null : buildJourneySky();
+if (!CINEMATIC_MODE) {
+  materials.trainRed.color.setHex(0x7f2330);
+  materials.trainCream.color.setHex(0xf1cf91);
+  for (const material of [propMaterials.forestLeaf, propMaterials.mountainPine, propMaterials.reed, propMaterials.prairieGrass]) {
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.uWindTime = windTime;
+      shader.vertexShader = "uniform float uWindTime;\n" + shader.vertexShader;
+      shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", `
+        #include <begin_vertex>
+        float windPhase = 0.0;
+        #ifdef USE_INSTANCING
+          windPhase = instanceMatrix[3].x * 0.17 + instanceMatrix[3].z * 0.09;
+        #endif
+        transformed.x += sin(uWindTime * 1.2 + windPhase) * max(position.y, 0.0) * 0.035;
+      `);
+    };
+    material.customProgramCacheKey = () => "traindream-wind-v1";
+  }
+}
+
 const root = new THREE.Group();
 scene.add(root);
 
@@ -608,9 +761,14 @@ root.add(clouds.group);
 
 const flyingTraffic = buildFlyingTraffic();
 root.add(flyingTraffic.group);
+const birds = buildBirds();
+root.add(birds);
+const fireflies = buildFireflies();
+root.add(fireflies);
 
 const chunks = new Map();
-const clock = new THREE.Clock();
+const chunkJobs = new Map();
+let chunkPumpScheduled = false;
 const tmpMatrix = new THREE.Matrix4();
 const tmpEuler = new THREE.Euler();
 const tmpQuaternion = new THREE.Quaternion();
@@ -628,12 +786,16 @@ const nightSkyColor = new THREE.Color(0x07111f);
 const nightFogColor = new THREE.Color(0x121821);
 const moonLightColor = new THREE.Color(0xb8cef2);
 const sunLightColor = new THREE.Color(0xfff1c9);
+const blendedColors = {
+  name: "", id: "", sky: new THREE.Color(), fog: new THREE.Color(),
+  hemi: new THREE.Color(), accent: new THREE.Color(), dark: new THREE.Color(), trackBed: 0
+};
 const lightingState = { day: 1, night: 0, phase: 0 };
 const requestedStart = Number(new URLSearchParams(window.location.search).get("start"));
 const startDistance = Math.max(
   0,
   Number.isFinite(requestedStart) && requestedStart > 0
-    ? requestedStart
+    ? Math.min(requestedStart, 10000000)
     : CINEMATIC_MODE
       ? 1635
       : 0
@@ -679,7 +841,7 @@ function setAudioButtonState(label) {
   }
 
   audioToggle.setAttribute("aria-pressed", audioState.enabled ? "true" : "false");
-  audioStatus.textContent = label ?? (audioState.enabled ? "Sound On" : "Sound Off");
+  audioStatus.textContent = label ?? (audioState.enabled ? "Sound on" : "Sound off");
 }
 
 function createNoiseBuffer(ctx, seconds = 2) {
@@ -968,7 +1130,7 @@ async function toggleAudio() {
     return;
   }
 
-  if (ctx.state === "suspended") {
+  if (ctx.state === "suspended" && !paused && !document.hidden) {
     await ctx.resume();
   }
 
@@ -976,7 +1138,7 @@ async function toggleAudio() {
   rampAudioParam(audioState.master.gain, audioState.enabled ? 0.68 : 0, 0.22);
   setAudioButtonState();
 
-  if (audioState.enabled) {
+  if (audioState.enabled && !paused && !document.hidden) {
     const tunnel = tunnelInfluence(distance + 8);
     const bridge = bridgeInfluence(distance + 8).amount;
     const wheelStep = Math.floor(distance / AUDIO_CLACK_SPACING);
@@ -1313,21 +1475,14 @@ function storyEvent(eventIndex) {
 
 function blendedBiome(worldZ) {
   const sample = biomeAt(worldZ);
-  skyColor.set(sample.current.sky).lerp(nextSky.set(sample.next.sky), sample.mix);
-  fogColor.set(sample.current.fog).lerp(nextFog.set(sample.next.fog), sample.mix);
-  tmpColor.set(sample.current.hemi).lerp(tmpColorB.set(sample.next.hemi), sample.mix);
-  const accent = new THREE.Color(sample.current.accent).lerp(tmpColorB.set(sample.next.accent), sample.mix);
-  const dark = new THREE.Color(sample.current.dark).lerp(tmpColorB.set(sample.next.dark), sample.mix);
-  return {
-    name: sample.mix > 0.58 ? sample.next.name : sample.current.name,
-    id: sample.mix > 0.58 ? sample.next.id : sample.current.id,
-    sky: skyColor.clone(),
-    fog: fogColor.clone(),
-    hemi: tmpColor.clone(),
-    accent,
-    dark,
-    trackBed: sample.mix > 0.58 ? sample.next.trackBed : sample.current.trackBed
-  };
+  for (const key of ["sky", "fog", "hemi", "accent", "dark"]) {
+    blendedColors[key].set(sample.current[key]).lerp(tmpColorB.set(sample.next[key]), sample.mix);
+  }
+  const label = sample.mix > 0.58 ? sample.next : sample.current;
+  blendedColors.name = label.name;
+  blendedColors.id = label.id;
+  blendedColors.trackBed = label.trackBed;
+  return blendedColors;
 }
 
 function buildTrack() {
@@ -1350,6 +1505,10 @@ function buildTrack() {
   ties.castShadow = true;
   ties.receiveShadow = true;
   group.add(ties);
+  for (const mesh of [ties, railSegments, ballastSegments]) {
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+  }
 
   return { group, ties, tieCount, ballastSegments, railSegments, segmentCount };
 }
@@ -1365,12 +1524,18 @@ function addBox(parent, size, position, material, cast = true) {
 }
 
 function makeAnimatedNeonMaterial(seed, offset = 0, baseOpacity = 0.92) {
-  const material = neonMaterialFor(seed, offset).clone();
+  const base = neonMaterialFor(seed, offset);
+  const phase = Math.floor(seeded(seed, offset + 921) * 3);
+  const key = `${base.id}:${phase}`;
+  if (neonMaterials.has(key)) return neonMaterials.get(key);
+  const material = base.clone();
   material.transparent = true;
   material.opacity = baseOpacity;
   material.depthWrite = false;
   material.blending = THREE.AdditiveBlending;
   material.toneMapped = false;
+  material.userData.phase = phase * 2.1;
+  neonMaterials.set(key, material);
   return material;
 }
 
@@ -1383,7 +1548,7 @@ function registerAnimatedNeon(mesh, seed, options = {}) {
     phase: seeded(seed, 913) * Math.PI * 2,
     flicker: options.flicker ?? 0.08
   };
-  mesh.userData.disposableMaterial = true;
+  // A bounded palette of shared neon materials can be instanced and never grows with distance.
   mesh.renderOrder = options.renderOrder ?? 2;
   return mesh;
 }
@@ -1750,6 +1915,8 @@ function buildWeatherSystem() {
   const rainCount = 240;
   const pointCount = 430;
   const rain = new THREE.InstancedMesh(shared.rainStreak, materials.weatherRain, rainCount);
+  rain.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  rain.frustumCulled = false;
   rain.visible = false;
   rain.renderOrder = 4;
   group.add(rain);
@@ -1758,6 +1925,7 @@ function buildWeatherSystem() {
   const snowGeometry = new THREE.BufferGeometry();
   snowGeometry.setAttribute("position", new THREE.BufferAttribute(snowPositions, 3).setUsage(THREE.DynamicDrawUsage));
   const snow = new THREE.Points(snowGeometry, materials.weatherSnow);
+  snow.frustumCulled = false;
   snow.visible = false;
   snow.renderOrder = 4;
   group.add(snow);
@@ -1766,6 +1934,7 @@ function buildWeatherSystem() {
   const dustGeometry = new THREE.BufferGeometry();
   dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPositions, 3).setUsage(THREE.DynamicDrawUsage));
   const dust = new THREE.Points(dustGeometry, materials.weatherDust);
+  dust.frustumCulled = false;
   dust.visible = false;
   dust.renderOrder = 4;
   group.add(dust);
@@ -2021,9 +2190,9 @@ function terrainNormal(lateral, absoluteZ, chunkIndex) {
   };
 }
 
-function buildTerrainGeometry(chunkIndex, biome) {
-  const xSegments = 44;
-  const zSegments = 54;
+function* buildTerrainGeometry(chunkIndex, biome) {
+  const xSegments = 32;
+  const zSegments = 36;
   const positions = [];
   const normals = [];
   const colors = [];
@@ -2082,6 +2251,7 @@ function buildTerrainGeometry(chunkIndex, biome) {
       }
       colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
+    if (iz % 3 === 2) yield;
   }
 
   const row = xSegments + 1;
@@ -2107,7 +2277,7 @@ function terrainHeight(lateral, absoluteZ, chunkIndex) {
   return terrainProfile(lateral, absoluteZ, chunkIndex).height;
 }
 
-function createTerrainChunk(chunkIndex) {
+function* createTerrainChunk(chunkIndex) {
   const sample = biomeAt(chunkIndex * CHUNK_LENGTH + CHUNK_LENGTH / 2);
   const biome = sample.mix > 0.52 ? sample.next : sample.current;
   const group = new THREE.Group();
@@ -2115,9 +2285,10 @@ function createTerrainChunk(chunkIndex) {
 
   const terrainMaterial = new THREE.MeshLambertMaterial({
     vertexColors: true,
-    flatShading: CINEMATIC_MODE
+    flatShading: true
   });
-  const terrain = new THREE.Mesh(buildTerrainGeometry(chunkIndex, biome), terrainMaterial);
+  const terrainGeometry = yield* buildTerrainGeometry(chunkIndex, biome);
+  const terrain = new THREE.Mesh(terrainGeometry, terrainMaterial);
   terrain.receiveShadow = true;
   terrain.userData.disposableGeometry = true;
   terrain.userData.disposableMaterial = true;
@@ -2166,6 +2337,7 @@ function createTerrainChunk(chunkIndex) {
       : (CINEMATIC_MODE ? 0.88 : 0.72) + seeded(chunkIndex, i * 12.4) * (CINEMATIC_MODE ? 1.82 : 1.55);
     prop.scale.setScalar(scale);
     group.add(prop);
+    if (i % 6 === 5) yield;
   }
 
   if (biome.id === "wetland") {
@@ -2177,13 +2349,86 @@ function createTerrainChunk(chunkIndex) {
   }
 
   addTracksideDetails(group, chunkIndex);
+  yield;
   addStationStops(group, chunkIndex);
   addStoryEvents(group, chunkIndex);
+  yield;
   addBridgeStructures(group, chunkIndex);
   addBranchTracks(group, chunkIndex);
   addTunnelStructures(group, chunkIndex);
-
+  yield;
+  batchChunk(group);
   return group;
+}
+
+function batchChunk(group) {
+  // Bake immutable child transforms once. Each repeated geometry/material needs one draw call.
+  group.updateMatrixWorld(true);
+  const batches = new Map();
+  const singles = [];
+  group.traverse((mesh) => {
+    if (!mesh.isMesh) return;
+    if (mesh.userData.disposableGeometry || mesh.userData.disposableMaterial ||
+        (mesh.material.transparent && mesh.material.blending !== THREE.AdditiveBlending)) {
+      singles.push(mesh);
+      return;
+    }
+    const key = `${mesh.geometry.id}:${mesh.material.id}:${mesh.castShadow}:${mesh.receiveShadow}:${mesh.renderOrder}`;
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(mesh);
+  });
+  group.clear();
+  for (const meshes of batches.values()) {
+    if (meshes.length === 1) { singles.push(meshes[0]); continue; }
+    const first = meshes[0];
+    const batch = new THREE.InstancedMesh(first.geometry, first.material, meshes.length);
+    meshes.forEach((mesh, index) => batch.setMatrixAt(index, mesh.matrixWorld));
+    batch.castShadow = first.castShadow;
+    batch.receiveShadow = first.receiveShadow;
+    batch.renderOrder = first.renderOrder;
+    batch.computeBoundingSphere();
+    batch.matrixAutoUpdate = false;
+    batch.userData.originalCastShadow = batch.castShadow;
+    group.add(batch);
+  }
+  for (const mesh of singles) {
+    mesh.matrix.copy(mesh.matrixWorld);
+    mesh.matrixAutoUpdate = false;
+    mesh.userData.originalCastShadow = mesh.castShadow;
+    group.add(mesh);
+  }
+}
+
+function disposeChunk(chunk) {
+  chunk.traverse((child) => {
+    if (child.isInstancedMesh) child.dispose();
+    if (child.userData.disposableGeometry) child.geometry?.dispose();
+    if (child.userData.disposableMaterial) child.material?.dispose();
+  });
+}
+
+function scheduleChunkWork() {
+  if (chunkPumpScheduled || chunkJobs.size === 0 || document.hidden || contextLost) return;
+  chunkPumpScheduled = true;
+  const run = () => {
+    chunkPumpScheduled = false;
+    if (document.hidden || contextLost) return;
+    // A small, fixed work allowance prevents a new landscape monopolizing a frame.
+    const deadline = performance.now() + (sceneReady ? 2 : 7);
+    while (chunkJobs.size && performance.now() < deadline) {
+      const [index, generator] = chunkJobs.entries().next().value;
+      const result = generator.next();
+      if (result.done) {
+        chunkJobs.delete(index);
+        chunks.set(index, result.value);
+        world.add(result.value);
+        renderRequested = true;
+      }
+    }
+    scheduleChunkWork();
+  };
+  if ("requestIdleCallback" in window) window.requestIdleCallback(run, { timeout: 100 });
+  else window.setTimeout(run, 8);
 }
 
 function neonMaterialFor(seed, offset = 0) {
@@ -3060,69 +3305,71 @@ function addBranchTracks(group, chunkIndex) {
 
 function updateChunks(originX, viewAngle) {
   const minIndex = Math.floor((distance - TRACK_BACK) / CHUNK_LENGTH) - 1;
-  const maxIndex = Math.floor((distance + TRACK_FRONT) / CHUNK_LENGTH) + 1;
+  const maxIndex = Math.floor((distance + TRACK_FRONT) / CHUNK_LENGTH) + 2;
 
   for (let index = minIndex; index <= maxIndex; index += 1) {
-    if (!chunks.has(index)) {
-      const chunk = createTerrainChunk(index);
-      chunks.set(index, chunk);
-      world.add(chunk);
+    if (!chunks.has(index) && !chunkJobs.has(index)) {
+      chunkJobs.set(index, createTerrainChunk(index));
     }
   }
+  scheduleChunkWork();
 
   for (const [index, chunk] of chunks) {
     if (index < minIndex - 1 || index > maxIndex + 1) {
       world.remove(chunk);
-      chunk.traverse((child) => {
-        if (child.userData.disposableGeometry && child.geometry) {
-          child.geometry.dispose();
-        }
-        if (child.userData.disposableMaterial && child.material) {
-          child.material.dispose();
-        }
-      });
+      disposeChunk(chunk);
       chunks.delete(index);
     } else {
       const chunkWorldZ = index * CHUNK_LENGTH + CHUNK_LENGTH / 2;
       const transformed = transformPathPoint(0, chunkWorldZ, originX, distance, viewAngle);
       chunk.position.set(transformed.x, 0, transformed.z);
       chunk.rotation.y = viewAngle;
+      const nearEnoughForShadow = Math.abs(chunkWorldZ - distance) < 65;
+      for (const mesh of chunk.children) {
+        mesh.castShadow = mesh.userData.originalCastShadow && nearEnoughForShadow;
+      }
     }
   }
 }
 
 function updateTrack(originX, viewAngle) {
+  const anchor = Math.floor(distance / 27) * 27;
+  const transformed = transformPathPoint(0, anchor, originX, distance, viewAngle);
+  track.group.position.set(transformed.x, 0, transformed.z);
+  track.group.rotation.y = viewAngle;
+  if (track.anchor === anchor) return;
+  track.anchor = anchor;
   const spacing = 1.05;
-  const offset = positiveModulo(distance, spacing);
+  const offset = positiveModulo(anchor, spacing);
   for (let i = 0; i < track.tieCount; i += 1) {
     const z = -TRACK_BACK + i * spacing - offset;
-    const worldZ = distance + z;
+    const worldZ = anchor + z;
     const centerX = trackCenterX(worldZ);
     const yaw = trackTangentAngle(worldZ);
-    composePathMatrix(centerX, 0.16, worldZ, yaw, originX, distance, viewAngle);
+    composePathMatrix(centerX, 0.16, worldZ, yaw, 0, anchor, 0);
     track.ties.setMatrixAt(i, tmpMatrix);
   }
   track.ties.instanceMatrix.needsUpdate = true;
 
-  const segmentOffset = positiveModulo(distance, TRACK_SEGMENT_SPACING);
+  const segmentOffset = positiveModulo(anchor, TRACK_SEGMENT_SPACING);
   for (let i = 0; i < track.segmentCount; i += 1) {
     const z = -TRACK_BACK + i * TRACK_SEGMENT_SPACING - segmentOffset;
-    const worldZ = distance + z;
+    const worldZ = anchor + z;
     const centerX = trackCenterX(worldZ);
     const yaw = trackTangentAngle(worldZ);
     const normalX = Math.cos(yaw);
     const normalZ = -Math.sin(yaw);
 
-    composePathMatrix(centerX, 0.02, worldZ, yaw, originX, distance, viewAngle);
+    composePathMatrix(centerX, 0.02, worldZ, yaw, 0, anchor, 0);
     track.ballastSegments.setMatrixAt(i, tmpMatrix);
 
     const leftRailX = centerX - 0.86 * normalX;
     const leftRailZ = worldZ - 0.86 * normalZ;
     const rightRailX = centerX + 0.86 * normalX;
     const rightRailZ = worldZ + 0.86 * normalZ;
-    composePathMatrix(leftRailX, 0.28, leftRailZ, yaw, originX, distance, viewAngle);
+    composePathMatrix(leftRailX, 0.28, leftRailZ, yaw, 0, anchor, 0);
     track.railSegments.setMatrixAt(i * 2, tmpMatrix);
-    composePathMatrix(rightRailX, 0.28, rightRailZ, yaw, originX, distance, viewAngle);
+    composePathMatrix(rightRailX, 0.28, rightRailZ, yaw, 0, anchor, 0);
     track.railSegments.setMatrixAt(i * 2 + 1, tmpMatrix);
   }
   track.ballastSegments.instanceMatrix.needsUpdate = true;
@@ -3158,22 +3405,12 @@ function setShaderOpacity(mesh, opacity) {
 }
 
 function updateAnimatedNeon(elapsed) {
-  const updateMesh = (child) => {
-    const pulse = child.userData.neonPulse;
-    if (!pulse || !child.material) {
-      return;
-    }
-
-    const wave = 0.5 + Math.sin(elapsed * pulse.speed + pulse.phase) * 0.5;
-    const flickerIndex = Math.floor(elapsed * 13 + pulse.seed * 0.17);
-    const flickerDrop = pulse.flicker > 0 && seeded(flickerIndex, pulse.seed) > 1 - pulse.flicker ? 0.42 : 0;
-    child.material.opacity = THREE.MathUtils.clamp(pulse.baseOpacity * (1 - pulse.depth + wave * pulse.depth - flickerDrop), 0.08, 1);
-  };
-
-  for (const chunk of chunks.values()) {
-    chunk.traverse(updateMesh);
+  for (const material of neonMaterials.values()) {
+    const phase = material.userData.phase;
+    const wave = 0.5 + Math.sin(elapsed * (1.8 + phase * 0.25) + phase) * 0.5;
+    const flicker = Math.sin(elapsed * 19 + phase) > 0.995 ? 0.24 : 0;
+    material.opacity = 0.68 + wave * 0.28 - flicker;
   }
-  flyingTraffic.group.traverse(updateMesh);
 }
 
 function updateFlyingTraffic(elapsed, originX, viewAngle) {
@@ -3185,6 +3422,10 @@ function updateFlyingTraffic(elapsed, originX, viewAngle) {
   }
 
   flyingTraffic.vehicles.forEach((vehicle, index) => {
+    if (index >= (qualityLevel === 2 ? 26 : qualityLevel === 1 ? 16 : 8)) {
+      vehicle.visible = false;
+      return;
+    }
     const flight = vehicle.userData.flight;
     const zAhead =
       index < 4
@@ -3302,13 +3543,18 @@ function updateAtmosphere(currentBiome, elapsed) {
   propMaterials.cityWindowCyan.emissiveIntensity = 1.8 + cycle.night * 1.8 + cityAmount * 1.4;
   propMaterials.cityWindowPink.emissiveIntensity = 1.65 + cycle.night * 1.9 + cityAmount * 1.5;
   propMaterials.cityWindowAmber.emissiveIntensity = 1.4 + cycle.night * 1.4 + cityAmount * 1.0;
-  bloomPass.enabled = cityAmount > 0.035 || cycle.night > 0.72;
+  bloomPass.enabled = qualityLevel > 0 && (cityAmount > 0.035 || cycle.night > 0.72);
   bloomPass.threshold = THREE.MathUtils.lerp(0.84, 0.48, cityAmount);
   bloomPass.strength = THREE.MathUtils.clamp(cityAmount * (0.42 + cycle.night * 0.34 + weather.intensity * 0.22) + cycle.night * 0.05, 0, 0.9);
   bloomPass.radius = 0.28 + cityAmount * 0.38;
   materials.ballast.color.lerp(trackBedColor.set(currentBiome.trackBed), 0.025);
   updateDistantSilhouettes(currentBiome, elapsed);
   updateCloudLayer(currentBiome, elapsed);
+  if (journeySky) {
+    journeySky.material.uniforms.uHorizon.value.copy(scene.fog.color);
+    journeySky.material.uniforms.uZenith.value.copy(scene.background).multiplyScalar(0.68);
+    journeySky.material.uniforms.uNight.value = Math.max(cycle.night, cityAmount * 0.75);
+  }
 }
 
 function updateTrain(delta, elapsed) {
@@ -3316,7 +3562,7 @@ function updateTrain(delta, elapsed) {
   train.group.position.y = 0.42 + Math.sin(elapsed * 8.2) * 0.018;
   train.group.rotation.z = Math.sin(elapsed * 6.1) * 0.005;
   train.wheelMeshes.forEach((wheel) => {
-    wheel.rotation.x -= delta * TRAIN_SPEED * 2.55;
+    wheel.rotation.x -= delta * TRAIN_SPEED * speedMultiplier * 2.55;
   });
   train.driver.head.rotation.y = Math.sin(elapsed * 1.35) * 0.12;
   train.driver.head.position.y = 2.66 + Math.sin(elapsed * 8.2 + 0.6) * 0.012;
@@ -3464,14 +3710,13 @@ function updateWeather(delta, elapsed, currentBiome) {
   weather.rain.visible = false;
   weather.snow.visible = false;
   weather.dust.visible = false;
-
-  if (weather.kind === "rain") {
+  if (weather.intensity > 0.025 && weather.kind === "rain") {
     updateRain(delta, elapsed, weather.intensity);
-  } else if (weather.kind === "snow" || weather.kind === "dust") {
+  } else if (weather.intensity > 0.025 && (weather.kind === "snow" || weather.kind === "dust")) {
     updatePointWeather(elapsed, weather.intensity, weather.kind);
   }
 
-  const baseFog = CINEMATIC_MODE ? 0.0082 : 0.0115;
+  const baseFog = CINEMATIC_MODE ? 0.0082 : 0.0078;
   const nightFog = CINEMATIC_MODE ? lightingState.night * 0.0026 : lightingState.night * 0.0045;
   scene.fog.density =
     baseFog +
@@ -3481,14 +3726,14 @@ function updateWeather(delta, elapsed, currentBiome) {
 
 function updateCamera() {
   const mobile = window.innerWidth < 720;
-  camera.fov = CINEMATIC_MODE ? (mobile ? 60 : 52) : mobile ? 64 : 57;
+  camera.fov = CINEMATIC_MODE ? (mobile ? 60 : 52) : mobile ? 62 : 53;
   camera.updateProjectionMatrix();
   if (CINEMATIC_MODE) {
     camera.position.set(0, mobile ? 9.4 : 8.35, mobile ? -18.2 : -16.4);
     lookTarget.set(0, 1.35, mobile ? 9.2 : 8.6);
   } else {
-    camera.position.set(0, mobile ? 9.6 : 8.6, mobile ? -17.2 : -14.5);
-    lookTarget.set(0, 1.1, mobile ? 6.8 : 5.5);
+    camera.position.set(mobile ? 3.2 : 5.2, mobile ? 11.5 : 9.8, mobile ? -23 : -20.5);
+    lookTarget.set(0, 1.1, mobile ? 8 : 9);
   }
   camera.lookAt(lookTarget);
 }
@@ -3497,8 +3742,38 @@ function updateHud(currentBiome) {
   if (currentBiome.id !== lastBiomeId) {
     biomeName.textContent = currentBiome.name;
     lastBiomeId = currentBiome.id;
+    const descriptions = {
+      forest: "Through the pines, into the unknown.",
+      canyon: "Red earth. Wide skies. A ribbon of steel.",
+      snow: "A quiet passage through a world of white.",
+      mountain: "Over the ravines, beneath the mountains.",
+      neonCity: "A thousand lights. A city that never sleeps.",
+      wetland: "Where the water meets the wandering reeds.",
+      prairie: "Golden fields, as far as the journey goes."
+    };
+    const description = document.querySelector("#biomeDescription");
+    if (description) description.textContent = descriptions[currentBiome.id];
   }
-  distanceReadout.textContent = `${Math.floor(distance).toLocaleString()} m`;
+  distanceReadout.innerHTML = `${(distance / 1000).toFixed(2)} <small>km</small>`;
+  const sample = biomeAt(distance + 36);
+  const index = biomes.findIndex((biome) => biome.id === currentBiome.id);
+  const next = biomes[(index + 1) % biomes.length];
+  document.querySelector("#biomeNumber")?.replaceChildren(`${String(index + 1).padStart(2, "0")} / 07`);
+  document.querySelector("#nextBiome")?.replaceChildren(next.name.toUpperCase());
+  const absoluteIndex = Math.floor((distance + 36) / BIOME_LENGTH) + (sample.mix > 0.58 ? 1 : 0);
+  const remaining = (absoluteIndex + 1) * BIOME_LENGTH - distance - 36;
+  document.querySelector("#biomeRemaining")?.replaceChildren(`${(remaining / 1000).toFixed(1)} km`);
+  const progress = document.querySelector("#routeProgress");
+  if (progress) progress.style.transform = `scaleX(${Math.min(1, (sample.index + positiveModulo(distance + 36, BIOME_LENGTH) / BIOME_LENGTH) / 6)})`;
+  document.querySelectorAll(".route-stop").forEach((stop, i) => {
+    stop.classList.toggle("active", i === index);
+    stop.classList.toggle("passed", i < index);
+  });
+  const weatherLabel = document.querySelector("#weatherReadout");
+  if (weatherLabel) {
+    const conditions = { rain: "PASSING RAIN", snow: "DRIFTING SNOW", dust: "DUST ON THE WIND" };
+    weatherLabel.textContent = weather.intensity > 0.18 ? conditions[weather.kind] : lightingState.night > 0.65 ? "UNDER THE STARS" : "CLEAR SKIES";
+  }
 }
 
 function setupAudioToggle() {
@@ -3515,47 +3790,139 @@ function setupAudioToggle() {
   }
 
   setAudioButtonState();
-  const routeAudioPointer = (event) => {
-    if (!audioToggle || typeof event.clientX !== "number" || typeof event.clientY !== "number") {
-      return;
-    }
-
-    const rect = audioToggle.getBoundingClientRect();
-    if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) {
-      requestAudioToggle(event);
-    }
-  };
-
-  window.addEventListener("pointerup", routeAudioPointer, true);
-  window.addEventListener("mouseup", routeAudioPointer, true);
-  window.addEventListener("click", routeAudioPointer, true);
-  audioToggle.addEventListener("pointerup", requestAudioToggle);
-  audioToggle.addEventListener("mouseup", requestAudioToggle);
-  audioToggle.addEventListener("touchend", requestAudioToggle);
   audioToggle.addEventListener("click", requestAudioToggle);
-  audioToggle.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" || event.key === " ") {
-      requestAudioToggle(event);
-    }
-  });
 }
 
 function resize() {
+  renderRequested = true;
   const width = window.innerWidth;
   const height = window.innerHeight;
-  const pixelRatio = Math.min(window.devicePixelRatio, 2);
-  renderer.setSize(width, height, false);
+  // Bound the framebuffer even on 4K / high-DPI screens, then adapt to the actual device.
+  const pixelRatio = Math.min(window.devicePixelRatio, 1.5, Math.sqrt(2073600 / (width * height))) * adaptiveScale;
   renderer.setPixelRatio(pixelRatio);
-  composer.setSize(width, height);
+  renderer.setSize(width, height, false);
   composer.setPixelRatio(pixelRatio);
+  composer.setSize(width, height);
   camera.aspect = width / height;
   updateCamera();
+  fireflies.material.uniforms.uRatio.value = pixelRatio;
 }
 
-function animate() {
-  const delta = Math.min(clock.getDelta(), 0.05);
-  const elapsed = clock.elapsedTime;
-  distance += delta * TRAIN_SPEED;
+function showToast(message) {
+  const toast = document.querySelector("#toast");
+  if (!toast) return;
+  toast.textContent = message;
+  toast.classList.add("visible");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("visible"), 2200);
+}
+
+function syncPlayback() {
+  renderRequested = true;
+  pauseToggle?.setAttribute("aria-pressed", String(paused));
+  pauseToggle?.setAttribute("aria-label", paused ? "Resume journey" : "Pause journey");
+  if (pauseToggle) pauseToggle.title = paused ? "Resume journey (Space)" : "Pause journey (Space)";
+  document.body.classList.toggle("is-paused", paused);
+  document.querySelector("#journeyStatus")?.replaceChildren(paused ? "Take a moment. Stay awhile." : "Let the world pass by.");
+  lastFrameTime = 0;
+  frameWindowStart = 0;
+  frameCount = 0;
+  frameSamples.length = 0;
+  if (performanceReadout) performanceReadout.innerHTML = paused ? "Paused" : "— <small>fps</small>";
+  if (audioState.ctx) {
+    if (paused || document.hidden) audioState.ctx.suspend().catch(() => {});
+    else if (audioState.enabled) audioState.ctx.resume().catch(() => {});
+  }
+}
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+    else showToast("Fullscreen is not available in this browser.");
+  } catch { showToast("Your browser could not enter fullscreen."); }
+}
+
+function setupJourneyControls() {
+  pauseToggle?.addEventListener("click", () => { paused = !paused; syncPlayback(); });
+  document.querySelector("#speedToggle")?.addEventListener("click", () => {
+    const speeds = [0.65, 1, 1.5];
+    speedMultiplier = speeds[(speeds.indexOf(speedMultiplier) + 1) % speeds.length];
+    document.querySelector("#speedReadout").textContent = `${speedMultiplier}×`;
+    showToast(speedMultiplier < 1 ? "Taking the scenic route" : speedMultiplier > 1 ? "A little further, a little faster" : "Back to a gentle rhythm");
+  });
+  document.querySelector("#fullscreenToggle")?.addEventListener("click", toggleFullscreen);
+  document.addEventListener("fullscreenchange", () => {
+    document.querySelector("#fullscreenToggle")?.setAttribute("aria-label", document.fullscreenElement ? "Exit fullscreen" : "Enter fullscreen");
+  });
+  window.addEventListener("keydown", (event) => {
+    if (event.repeat || event.ctrlKey || event.metaKey || event.altKey || /INPUT|TEXTAREA|SELECT|BUTTON/.test(event.target.tagName) || event.target.isContentEditable) return;
+    if (event.code === "Space") { event.preventDefault(); paused = !paused; syncPlayback(); }
+    if (event.code === "KeyM") requestAudioToggle(event);
+    if (event.code === "KeyF") toggleFullscreen();
+  });
+  document.addEventListener("visibilitychange", () => { syncPlayback(); scheduleChunkWork(); });
+  canvas.addEventListener("webglcontextlost", (event) => {
+    event.preventDefault();
+    contextLost = true;
+    audioState.ctx?.suspend().catch(() => {});
+    showSceneError("The graphics connection was interrupted. Reload to continue your journey.");
+  });
+  syncPlayback();
+}
+
+function updatePerformance(now, frameMs) {
+  if (!frameWindowStart) frameWindowStart = now - frameMs;
+  frameCount++;
+  frameSamples.push(frameMs);
+  const duration = now - frameWindowStart;
+  if (duration < 1500) return;
+  const fps = Math.round(frameCount * 1000 / duration);
+  const sorted = frameSamples.slice().sort((a, b) => a - b);
+  if (performanceReadout) {
+    performanceReadout.innerHTML = `${fps} <small>fps</small>`;
+    performanceReadout.dataset.stats = JSON.stringify({
+      fps, frameP95: +(sorted[Math.floor(sorted.length * 0.95)] || 0).toFixed(2),
+      calls: renderer.info.render.calls, triangles: renderer.info.render.triangles,
+      geometries: renderer.info.memory.geometries, chunks: chunks.size, pending: chunkJobs.size,
+      pixelRatio: +renderer.getPixelRatio().toFixed(2), qualityLevel, distance: Math.round(distance)
+    });
+  }
+  slowWindows = fps < 54 ? slowWindows + 1 : 0;
+  fastWindows = fps >= 59 ? fastWindows + 1 : 0;
+  if (slowWindows >= 2) {
+    if (adaptiveScale > 0.62) adaptiveScale = Math.max(0.62, adaptiveScale * 0.86);
+    else if (qualityLevel > 0) qualityLevel--;
+    renderer.shadowMap.enabled = qualityLevel > 0;
+    resize();
+    slowWindows = 0;
+    fastWindows = 0;
+  } else if (fastWindows >= 20 && qualityLevel < 2) {
+    qualityLevel++;
+    renderer.shadowMap.enabled = true;
+    fastWindows = 0;
+  } else if (fastWindows >= 12 && adaptiveScale < 1 && qualityLevel === 2) {
+    adaptiveScale = Math.min(1, adaptiveScale + 0.04);
+    resize();
+    fastWindows = 0;
+  }
+  frameCount = 0;
+  frameWindowStart = now;
+  frameSamples.length = 0;
+}
+
+let preparingScene = false;
+function animate(now = performance.now()) {
+  requestAnimationFrame(animate);
+  if (document.hidden || contextLost) { lastFrameTime = 0; return; }
+  if (sceneReady && paused && !renderRequested) { lastFrameTime = 0; return; }
+  const frameMs = lastFrameTime ? now - lastFrameTime : 1000 / 60;
+  lastFrameTime = now;
+  const delta = sceneReady && !paused ? Math.min(frameMs / 1000, 0.05) : 0;
+  simulationTime += delta;
+  const elapsed = simulationTime;
+  distance += delta * TRAIN_SPEED * speedMultiplier;
+  windTime.value = elapsed;
 
   const currentBiome = blendedBiome(distance + 36);
   const originX = trackCenterX(distance);
@@ -3568,18 +3935,36 @@ function animate() {
   updateWeather(delta, elapsed, currentBiome);
   updateAnimatedNeon(elapsed);
   updateFlyingTraffic(elapsed, originX, viewAngle);
-  updateAudio(delta, elapsed, currentBiome);
-  updateHud(currentBiome);
+  updateWildlife(elapsed, currentBiome);
+  if (delta > 0) updateAudio(delta, elapsed, currentBiome);
+  hudTimer += frameMs;
+  if (hudTimer > 200 || !sceneReady) { updateHud(currentBiome); hudTimer = 0; }
+  if (!sceneReady && chunkJobs.size === 0 && !preparingScene) {
+    preparingScene = true;
+    document.querySelector("#loadingMessage")?.replaceChildren("All aboard.");
+    renderer.compileAsync(scene, camera).then(() => {
+      sceneReady = true;
+      renderRequested = true;
+      lastFrameTime = 0;
+      document.querySelector("#loading")?.classList.add("ready");
+    }).catch(() => {
+      sceneReady = true;
+      document.querySelector("#loading")?.classList.add("ready");
+    });
+  }
+  renderer.info.reset();
   if (bloomPass.enabled) {
     composer.render();
   } else {
     renderer.render(scene, camera);
   }
-  requestAnimationFrame(animate);
+  renderRequested = false;
+  if (sceneReady && !paused) updatePerformance(now, frameMs);
 }
 
 window.addEventListener("resize", resize);
 setupAudioToggle();
+setupJourneyControls();
 resize();
 const initialOriginX = trackCenterX(distance);
 const initialViewAngle = -trackTangentAngle(distance);

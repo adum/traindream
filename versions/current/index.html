@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Ride an endless procedural steam train through changing biomes, weather, tunnels, and neon city nights."
+    />
+    <meta name="theme-color" content="#111a1e" />
+    <title>Traindream — an endless journey</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23121d24'/%3E%3Cpath d='M22 13h20v31H22zM17 49h30M24 43l-6 12m22-12 6 12' fill='none' stroke='%23edc582' stroke-width='4' stroke-linecap='round'/%3E%3Cpath d='M26 20h12v10H26z' fill='%23edc582'/%3E%3Ccircle cx='28' cy='37' r='2' fill='%23edc582'/%3E%3Ccircle cx='36' cy='37' r='2' fill='%23edc582'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "/vendor/three-0.165.0/build/three.module.js"
+        }
+      }
+    </script>
+  </head>
+  <body class="journey">
+    <main id="app">
+      <canvas id="world" aria-label="3D train animation"></canvas>
+      <div class="vignette" aria-hidden="true"></div>
+      <header class="journey-header interface">
+        <div class="wordmark"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><rect x="9" y="3" width="14" height="21" rx="4"/><path d="M9 12h14M13 24l-4 5m10-5 4 5M11 28h10"/><circle cx="13" cy="18" r="1"/><circle cx="19" cy="18" r="1"/></svg><span>traindream<small>THE ENDLESS RAILWAY</small></span></div>
+        <div class="journey-stats"><div><span class="eyebrow">DISTANCE TRAVELLED</span><strong id="distanceReadout">0.00 <small>km</small></strong></div><span class="stats-divider"></span><div class="performance"><span class="eyebrow">LIVE RENDER</span><span id="performanceReadout" title="Measured frames per second">— <small>fps</small></span></div></div>
+      </header>
+      <aside class="location interface" aria-label="Current landscape">
+        <div class="eyebrow location-kicker"><span class="location-line"></span><span id="biomeNumber">01 / 07</span><span id="weatherReadout">CLEAR SKIES</span></div>
+        <h1 id="biomeName" aria-live="polite">Forest Verge</h1>
+        <p id="biomeDescription">Through the pines, into the unknown.</p>
+        <div class="route" aria-label="Journey through seven biomes"><div class="route-rail"></div><div id="routeProgress" class="route-progress"></div><span class="route-stop active" title="Forest Verge"></span><span class="route-stop" title="Red Canyon"></span><span class="route-stop" title="Glass Snowfields"></span><span class="route-stop" title="Granite Pass"></span><span class="route-stop" title="Neon Megacity"></span><span class="route-stop" title="Reed Delta"></span><span class="route-stop" title="Amber Prairie"></span></div>
+        <div class="route-caption"><span>ONWARD TO <strong id="nextBiome">RED CANYON</strong></span><span id="biomeRemaining">0.4 km</span></div>
+      </aside>
+      <nav class="transport interface" aria-label="Journey controls">
+        <button class="transport-button pause-button" id="pauseToggle" type="button" aria-label="Pause journey" aria-pressed="false" title="Pause journey (Space)"><svg class="pause-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg><svg class="play-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="m8 5 11 7-11 7z"/></svg></button>
+        <span class="control-divider"></span>
+        <button class="transport-button sound-button" id="audioToggle" type="button" aria-pressed="false" title="Toggle sound (M)"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="sound-on" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/><path class="sound-off" d="m16 9 6 6m0-6-6 6"/></svg><span id="audioStatus">Sound off</span></button>
+        <span class="control-divider"></span>
+        <button class="transport-button" id="speedToggle" type="button" title="Change travel speed"><span id="speedReadout">1×</span><span class="control-label">Speed</span></button>
+        <span class="control-divider"></span>
+        <button class="transport-button icon-button" id="fullscreenToggle" type="button" aria-label="Enter fullscreen" title="Fullscreen (F)"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5"/></svg></button>
+      </nav>
+      <div class="journey-note interface"><span class="journey-indicator" aria-hidden="true"></span><span id="journeyStatus">Let the world pass by.</span></div>
+      <div id="loading" class="loading-screen" role="status"><span class="loading-mark">traindream</span><span id="loadingMessage">Laying the tracks…</span><div class="loading-track"><i></i></div></div>
+      <div id="sceneError" class="scene-error" role="alert" hidden><h2>The journey needs a little help.</h2><p id="errorMessage">Please enable hardware acceleration in your browser and reload to start the train.</p><button type="button" onclick="location.reload()">Try again</button></div>
+      <div id="toast" class="toast" role="status"></div>
+    </main>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

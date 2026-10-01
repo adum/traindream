@@ -1,0 +1,8 @@
+{
+  "title": "My train journey",
+  "model": "Exact model name",
+  "description": "A short description of this implementation.",
+  "entry": "index.html",
+  "preview": "preview.jpg",
+  "order": 30
+}

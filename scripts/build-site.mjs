@@ -1,168 +1,60 @@
-import {
-  copyFile,
-  cp,
-  mkdir,
-  readFile,
-  rm,
-  writeFile
-} from "node:fs/promises";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { copyFile, cp, mkdir, readFile, readdir, rm, writeFile, lstat } from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { readCatalog, prepareVersionHtml } from '../lib/catalog.mjs';
 
-const projectRoot = path.resolve(
-  path.dirname(fileURLToPath(import.meta.url)),
-  ".."
-);
-const distRoot = path.join(projectRoot, "dist");
-const clientRoot = path.join(distRoot, "client");
-const serverRoot = path.join(distRoot, "server");
-
-await rm(distRoot, { recursive: true, force: true });
-await Promise.all([
-  mkdir(clientRoot, { recursive: true }),
-  mkdir(serverRoot, { recursive: true })
-]);
-await Promise.all([
-  mkdir(path.join(clientRoot, "vendor", "build"), { recursive: true }),
-  mkdir(path.join(clientRoot, "vendor", "examples", "jsm"), { recursive: true })
-]);
-
-await Promise.all([
-  copyFile(
-    path.join(projectRoot, "src", "styles.css"),
-    path.join(clientRoot, "styles.css")
-  ),
-  copyFile(
-    path.join(projectRoot, "public", "og.png"),
-    path.join(clientRoot, "og.png")
-  ),
-  copyFile(
-    path.join(projectRoot, "node_modules", "three", "build", "three.module.js"),
-    path.join(clientRoot, "vendor", "build", "three.module.js")
-  ),
-  cp(
-    path.join(projectRoot, "node_modules", "three", "examples", "jsm", "postprocessing"),
-    path.join(clientRoot, "vendor", "examples", "jsm", "postprocessing"),
-    { recursive: true }
-  ),
-  cp(
-    path.join(projectRoot, "node_modules", "three", "examples", "jsm", "shaders"),
-    path.join(clientRoot, "vendor", "examples", "jsm", "shaders"),
-    { recursive: true }
-  )
-]);
-
-const sourceMain = await readFile(path.join(projectRoot, "src", "main.js"), "utf8");
-const sourceCinematic = await readFile(
-  path.join(projectRoot, "src", "cinematic.js"),
-  "utf8"
-);
-await writeFile(
-  path.join(clientRoot, "app.js"),
-  sourceMain.replaceAll("/node_modules/three/", "/vendor/"),
-  "utf8"
-);
-await writeFile(
-  path.join(clientRoot, "cinematic.js"),
-  sourceCinematic.replaceAll("/node_modules/three/", "/vendor/"),
-  "utf8"
-);
-
-function prepareProductionPage(sourceHtml, title, description) {
-  return sourceHtml
-    .replace(
-      '"/node_modules/three/build/three.module.js"',
-      '"/vendor/build/three.module.js"'
-    )
-    .replace('href="/src/styles.css"', 'href="/styles.css"')
-    .replace('src="/src/main.js"', 'src="/app.js"')
-    .replace('src="/src/cinematic.js"', 'src="/cinematic.js"')
-    .replace(
-      /    <title>[^<]+<\/title>/,
-      `    <meta property="og:type" content="website" />
-    <meta property="og:title" content="${title}" />
-    <meta
-      property="og:description"
-      content="${description}"
-    />
-    <meta property="og:image" content="__ORIGIN__/og.png" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="${title}" />
-    <meta
-      name="twitter:description"
-      content="${description}"
-    />
-    <meta name="twitter:image" content="__ORIGIN__/og.png" />
-    <title>${title}</title>`
-    );
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const dist = path.resolve(root, 'dist');
+if (path.dirname(dist) !== root || path.basename(dist) !== 'dist') throw new Error('Invalid output directory');
+const catalog = await readCatalog(root);
+await rm(dist, {recursive:true,force:true});
+const client = path.join(dist,'client');
+const server = path.join(dist,'server');
+await mkdir(client,{recursive:true});
+await mkdir(server,{recursive:true});
+await cp(path.join(root,'gallery'),path.join(client,'gallery'),{recursive:true});
+await cp(path.join(root,'view'),path.join(client,'view'),{recursive:true});
+await cp(path.join(root,'public'),client,{recursive:true});
+await copyFile(path.join(root,'index.html'),path.join(client,'index.html'));
+await writeFile(path.join(client,'catalog.json'),JSON.stringify(catalog,null,2));
+// Static-asset hosts may serve a file before invoking the Worker.
+await writeFile(path.join(client,'_headers'), '/*\n  Access-Control-Allow-Origin: *\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/catalog.json\n  Cache-Control: no-cache\n');
+const vendor = path.join(client,'vendor','three-0.165.0');
+await mkdir(path.join(vendor,'build'),{recursive:true});
+await mkdir(path.join(vendor,'examples','jsm'),{recursive:true});
+await copyFile(path.join(root,'node_modules','three','build','three.module.js'),path.join(vendor,'build','three.module.js'));
+await copyFile(path.join(root,'node_modules','three','LICENSE'),path.join(vendor,'LICENSE'));
+for (const directory of ['postprocessing','shaders']) {
+  await cp(path.join(root,'node_modules','three','examples','jsm',directory),path.join(vendor,'examples','jsm',directory),{recursive:true});
 }
-
-const sourceHtml = await readFile(path.join(projectRoot, "index.html"), "utf8");
-const cinematicSourceHtml = await readFile(
-  path.join(projectRoot, "cinematic", "index.html"),
-  "utf8"
-);
-const productionHtml = prepareProductionPage(
-  sourceHtml,
-  "Traindream",
-  "An endless procedural steam train journey through changing worlds."
-);
-const cinematicProductionHtml = prepareProductionPage(
-  cinematicSourceHtml,
-  "Traindream Cinematic",
-  "A cinematic steam-train journey from a low-poly mountain wilderness into a rain-soaked neon city."
-);
-
-const workerSource = `const pageTemplate = ${JSON.stringify(productionHtml)};
-const cinematicPageTemplate = ${JSON.stringify(cinematicProductionHtml)};
-
-function pageResponse(request, template = pageTemplate) {
-  const origin = new URL(request.url).origin;
-  const html = template.replaceAll("__ORIGIN__", origin);
-
-  return new Response(html, {
-    headers: {
-      "content-type": "text/html; charset=utf-8",
-      "cache-control": "no-cache",
-      "referrer-policy": "strict-origin-when-cross-origin",
-      "x-content-type-options": "nosniff"
+const staticExtensions = new Set(['.html','.css','.js','.mjs','.json','.png','.jpg','.jpeg','.webp','.avif','.gif','.svg','.ico','.woff','.woff2','.ttf','.otf','.mp3','.ogg','.wav','.mp4','.webm','.glb','.gltf','.bin','.wasm','.hdr','.ktx2','.txt']);
+async function copyStatic(source,target) {
+  await mkdir(target,{recursive:true});
+  for (const item of await readdir(source,{withFileTypes:true})) {
+    if (item.name.startsWith('.') || ['node_modules','package.json','package-lock.json','pnpm-lock.yaml','yarn.lock'].includes(item.name)) continue;
+    const src = path.join(source,item.name);
+    const dest = path.join(target,item.name);
+    if ((await lstat(src)).isSymbolicLink()) throw new Error('Symlink not supported in a published version: '+src);
+    if (item.isDirectory()) await copyStatic(src,dest);
+    else if (staticExtensions.has(path.extname(item.name).toLowerCase())) {
+      if (item.name.endsWith('.html')) await writeFile(dest,prepareVersionHtml(await readFile(src,'utf8')));
+      else await copyFile(src,dest);
     }
-  });
+  }
 }
-
-export default {
+for (const version of catalog.versions) await copyStatic(path.join(root,'versions',version.id),path.join(client,'versions',version.id));
+const worker = `export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-
-    if (url.pathname === "/" || url.pathname === "/index.html") {
-      return pageResponse(request);
-    }
-
-    if (
-      url.pathname === "/cinematic" ||
-      url.pathname === "/cinematic/" ||
-      url.pathname === "/cinematic/index.html"
-    ) {
-      return pageResponse(request, cinematicPageTemplate);
-    }
-
-    const assetResponse = await env.ASSETS.fetch(request);
-    if (assetResponse.status !== 404) {
-      return assetResponse;
-    }
-
-    if ((request.headers.get("accept") || "").includes("text/html")) {
-      return pageResponse(
-        request,
-        url.pathname.startsWith("/cinematic")
-          ? cinematicPageTemplate
-          : pageTemplate
-      );
-    }
-
-    return assetResponse;
+    if (url.pathname === '/cinematic' || url.pathname === '/cinematic/') return Response.redirect(url.origin + '/view/?version=cinematic', 302);
+    const response = await env.ASSETS.fetch(request);
+    const headers = new Headers(response.headers);
+    headers.set('access-control-allow-origin','*');
+    headers.set('x-content-type-options','nosniff');
+    headers.set('referrer-policy','strict-origin-when-cross-origin');
+    if (url.pathname.endsWith('.json') || response.headers.get('content-type')?.includes('text/html')) headers.set('cache-control','no-cache');
+    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }
-};
-`;
-
-await writeFile(path.join(serverRoot, "index.js"), workerSource, "utf8");
+};`;
+await writeFile(path.join(server,'index.js'),worker);
+console.log('Built '+catalog.versions.length+' journeys into dist/client and dist/server.');
