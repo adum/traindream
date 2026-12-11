@@ -13,7 +13,7 @@ function element(tag, className, text) {
 
 function fallback(version) {
   const node = element('div', 'cover-fallback');
-  node.append(element('strong', '', version.title), element('span', '', 'Open the journey to explore'));
+  node.append(element('strong', '', version.title), element('span', '', 'Preview unavailable'));
   return node;
 }
 
@@ -59,7 +59,7 @@ function updateStatus() {
   const running = [...records.values()].filter(record => record.frame).length;
   status.textContent = toggle.checked
     ? `${running} live preview${running === 1 ? '' : 's'} · Sound off`
-    : 'Images keep the gallery light.';
+    : '';
 }
 
 function reconcile() {
@@ -91,10 +91,10 @@ function addCard(version, index) {
   badge.hidden = true;
   const open = element('span', 'open-journey', 'Open journey');
   open.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="m3 1 8 5-8 5z"/></svg>');
-  link.append(element('span', 'card-number', String(index + 1).padStart(2, '0')), badge, open);
+  link.append(badge, open);
   const details = element('div', 'card-details');
   const titleRow = element('div', 'card-title-row');
-  const title = element('h3');
+  const title = element('h2');
   const titleLink = element('a', '', version.title);
   titleLink.href = link.href;
   title.append(titleLink);
@@ -121,7 +121,6 @@ window.addEventListener('message', event => {
 });
 
 toggle.addEventListener('change', () => {
-  document.querySelector('#previewMode').textContent = toggle.checked ? 'Live previews' : 'Image previews';
   for (const record of records.values()) record.failed = false;
   reconcile();
 });
@@ -144,7 +143,6 @@ async function loadCollection() {
       reconcile();
     }, { threshold: 0.01 });
     versions.forEach(addCard);
-    document.querySelector('#versionCount').textContent = String(versions.length).padStart(2, '0');
     document.querySelector('#emptyState').hidden = versions.length > 0;
     toggle.disabled = versions.length === 0;
     // A restored form value must never silently start several WebGL implementations.
