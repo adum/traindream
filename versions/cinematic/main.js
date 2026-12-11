@@ -1,7 +1,7 @@
 import * as THREE from "three";
-import { EffectComposer } from "/vendor/three-0.165.0/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "/vendor/three-0.165.0/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "/vendor/three-0.165.0/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
 
 const canvas = document.querySelector("#world");
 const biomeName = document.querySelector("#biomeName");
