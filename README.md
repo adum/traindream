@@ -17,7 +17,7 @@ Open `http://127.0.0.1:5173`. Refresh the gallery after adding a version. The de
 
 Put its static webpage and assets in `versions/<model-name>/`. Include an `index.html`, a `preview.jpg` (ideally square), and a `version.json` describing the model. See [the adding guide](versions/README.md) and [metadata example](versions/version.example.json).
 
-Each folder is preserved independently. Metadata can be corrected without changing its implementation. Missing model attribution is displayed as “Model not recorded.” The included Endless Journey and Cinematic Journey are two existing builds whose model names have not been recorded.
+Each folder is preserved independently. GPT-5.5 created the original Endless Journey, GPT-5.6 Sol revised its rail audio, and GPT-6 Astra updated the journey and its controls. GPT-5.6 Sol created Cinematic Journey.
 
 ## Preview behavior
 

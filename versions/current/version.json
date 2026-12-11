@@ -1,7 +1,7 @@
 {
   "title": "Endless Journey",
-  "model": null,
-  "description": "Seven changing biomes, a steam train, and a world that keeps unfolding.",
+  "model": "GPT-5.5 · GPT-5.6 Sol · GPT-6 Astra",
+  "description": "A steam train crosses seven biomes. GPT-5.5 built the original journey, GPT-5.6 Sol revised the rail audio, and GPT-6 Astra updated the journey and its controls.",
   "entry": "index.html",
   "previewStart": 35,
   "order": 10
