@@ -1,0 +1,10 @@
+{
+  "name": "traindream-journey-runner",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "opencode-ai": "1.19.6",
+    "playwright": "1.66.0",
+    "pngjs": "7.0.0"
+  }
+}

@@ -1,0 +1,29 @@
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { height: 100%; background: #0b1014; overflow: hidden; }
+body { font-family: "Segoe UI", system-ui, -apple-system, sans-serif; color: #f2e6d0; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+.interface { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
+.plate {
+  position: absolute; left: 18px; top: 16px; display: flex; flex-direction: column;
+  gap: 2px; padding: 8px 14px 9px; border-radius: 12px;
+  background: rgba(12, 18, 24, 0.42); backdrop-filter: blur(6px);
+  border: 1px solid rgba(237, 197, 130, 0.28);
+}
+.plate-kicker { font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; color: #edc582; }
+.plate-name { font-size: 16px; font-weight: 600; letter-spacing: 0.02em; }
+.sound {
+  position: absolute; left: 18px; bottom: 18px; pointer-events: auto; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 10px 16px 10px 14px; border-radius: 999px;
+  font: inherit; font-size: 14px; font-weight: 600; color: #10171c;
+  background: #edc582; border: 1px solid #f6d9a4; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease, background 0.2s ease;
+}
+.sound:hover { transform: translateY(-1px); }
+.sound:active { transform: translateY(1px); }
+.sound .dot { width: 9px; height: 9px; border-radius: 50%; background: #b8562f; box-shadow: 0 0 0 3px rgba(184, 86, 47, 0.22); }
+.sound[aria-pressed="true"] .dot { background: #2f7d46; box-shadow: 0 0 0 3px rgba(47, 125, 70, 0.25); }
+@media (max-width: 560px) {
+  .plate { left: 12px; top: 12px; }
+  .sound { left: 12px; bottom: 12px; }
+}

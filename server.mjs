@@ -18,7 +18,8 @@ const server = createServer(async (request, response) => {
   try {
     const url = new URL(request.url || '/', 'http://' + host);
     const pathname = decodeURIComponent(url.pathname);
-    const headers = {'Cache-Control':'no-store','Access-Control-Allow-Origin':'*','X-Content-Type-Options':'nosniff'};
+    const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
+    if (process.env.TRAINDREAM_HOSTED_ASSETS !== '1') headers['Access-Control-Allow-Origin'] = '*';
     if (pathname === '/catalog.json') {
       const catalog = await readCatalog(root);
       response.writeHead(200, {...headers,'Content-Type':'application/json; charset=utf-8'});
@@ -51,4 +52,4 @@ const server = createServer(async (request, response) => {
     if (error.code !== 'ENOENT') console.error(error.message);
   }
 });
-server.listen(port, host, () => console.log('Traindream gallery running at http://' + host + ':' + port));
+server.listen(port, host, () => console.log('Traindream gallery running at http://' + host + ':' + server.address().port));

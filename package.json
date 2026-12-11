@@ -4,6 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "journey": "node scripts/run-journey.mjs",
+    "journey:connect": "node scripts/run-journey.mjs --connect-openrouter",
     "dev": "node server.mjs",
     "build": "node scripts/build-site.mjs",
     "check": "node --check gallery/gallery.js && node --check gallery/viewer.js && node --check gallery/embed.js && node --check lib/catalog.mjs && node --check server.mjs && node --check scripts/build-site.mjs && node --check versions/cinematic/main.js",

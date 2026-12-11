@@ -15,6 +15,10 @@ Open `http://127.0.0.1:5173`. Refresh the gallery after adding a version. The de
 
 ## Add a model
 
+The default author is paid DeepSeek V4.1 Flash through OpenRouter (`openrouter/deepseek/deepseek-v4.1-flash`). Run `npm run journey:connect` once and paste your OpenRouter key into OpenCode’s private terminal prompt. OpenCode stores the credential in your user profile. For unattended environments, supply `OPENROUTER_API_KEY` through the environment instead.
+
+Run `npm run journey` to generate and test a journey. To choose another model, pass `npm run journey -- provider/model` or set `TRAINDREAM_MODEL`. The runner installs its own tools, gives OpenCode the shared brief, and serves the result in a temporary copy of the gallery. It captures the cover, checks visible motion in the embedded preview, exercises the full viewer and sound control, and sends failures back for up to two repairs. Passing entries are imported under `versions/` for the next publication. The terminal reports where screenshots and the test report are saved. Use `npm run journey -- --check <slug>` to replay the browser checks on a temporary copy of an existing entry.
+
 Give the next agent the [standalone train journey prompt](TRAIN_JOURNEY_PROMPT.md). It includes the shared creative brief and the files needed for a gallery entry.
 
 Put its static webpage and assets in `versions/<model-name>/`. Include an `index.html`, a `preview.jpg` (ideally square), and a `version.json` describing the model. See [the adding guide](versions/README.md) and [metadata example](versions/version.example.json).

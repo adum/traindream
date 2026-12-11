@@ -1,0 +1,7 @@
+{
+  "title": "The Amber Line",
+  "model": "openrouter/deepseek/deepseek-v4.1-flash",
+  "description": "Ride a little red locomotive along an endless curving railway as plains, desert, snow, autumn, canyon and forest landscapes roll past under a shifting sky.",
+  "entry": "index.html",
+  "preview": "preview.jpg"
+}
