@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#dbe4d2">
+  <title>Lantern Vale — an endless railway</title>
+  <style>
+    :root { color-scheme: light; --ink: #203b35; --paper: #f7f1df; }
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+    body { background: #dbe4d2; color: var(--ink); font-family: Arial, Helvetica, sans-serif; }
+    #scene { display: block; width: 100%; height: 100%; }
+    .vignette { position: fixed; inset: 0; pointer-events: none; box-shadow: inset 0 0 120px rgba(26,48,41,.13); }
+    [data-gallery-ui] { position: fixed; z-index: 2; }
+    .masthead { top: 30px; left: 34px; pointer-events: none; }
+    .eyebrow { margin: 0 0 8px; font-size: 10px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; }
+    h1 { margin: 0; font: 500 clamp(34px,5vw,58px)/.95 Georgia, 'Times New Roman', serif; letter-spacing: -.045em; }
+    .subtitle { margin: 11px 0 0; font: italic 14px/1.4 Georgia, 'Times New Roman', serif; opacity: .76; }
+    .status { left: 34px; bottom: 30px; display: flex; align-items: center; gap: 12px; padding: 11px 15px; border: 1px solid rgba(247,241,223,.45); border-radius: 4px; background: rgba(28,52,44,.82); color: var(--paper); box-shadow: 0 8px 30px rgba(22,43,36,.12); backdrop-filter: blur(8px); }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: #efc574; box-shadow: 0 0 0 4px rgba(239,197,116,.14); }
+    .status-place { display: block; font-size: 10px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; }
+    .status-mile { display: block; margin-top: 4px; font: italic 12px Georgia, serif; opacity: .68; }
+    .sound { right: 30px; bottom: 30px; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 16px; border: 1px solid rgba(32,59,53,.18); border-radius: 24px; background: rgba(247,241,223,.9); color: var(--ink); font: 700 11px Arial, sans-serif; letter-spacing: .06em; cursor: pointer; box-shadow: 0 6px 24px rgba(22,43,36,.12); }
+    .sound { transition: transform .18s ease, background .18s ease, color .18s ease; }
+    .sound:hover { background: #fffaf0; transform: translateY(-1px); }
+    .sound[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+    .sound:focus-visible { outline: 3px solid #c65e3d; outline-offset: 3px; }
+    .sound-icon { width: 15px; height: 15px; fill: currentColor; }
+    .credit { right: 34px; top: 32px; margin: 0; font-size: 9px; font-weight: 700; letter-spacing: .18em; text-transform: uppercase; opacity: .58; pointer-events: none; }
+    .preview [data-gallery-ui] { display: none !important; }
+    @media (max-width: 600px) { .masthead { top: 22px; left: 22px; } .credit { display: none; } .status { left: 20px; bottom: 20px; } .sound { right: 20px; bottom: 20px; } .subtitle { font-size: 12px; } }
+  </style>
+</head>
+<body>
+  <canvas id="scene" role="img" aria-label="A vermilion steam train rolls through a miniature green valley on an endless railway."></canvas>
+  <div class="vignette"></div>
+  <header class="masthead" data-gallery-ui>
+    <p class="eyebrow">The Traindream Railway · No. 07</p>
+    <h1>Lantern Vale</h1>
+    <p class="subtitle">Nowhere to be. Everything to see.</p>
+  </header>
+  <p class="credit" data-gallery-ui>Endless narrow-gauge journeys</p>
+  <div class="status" data-gallery-ui aria-live="polite">
+    <span class="status-dot"></span>
+    <span><span class="status-place" id="place">Pinewood Reach</span><span class="status-mile" id="mile">0.0 km · taking the scenic route</span></span>
+  </div>
+  <button class="sound" id="sound" type="button" aria-label="Turn sound on" aria-pressed="false" title="Sound off" data-gallery-ui>
+    <svg class="sound-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4zm12.5 3a3.5 3.5 0 0 0-1.5-2.87v5.74A3.5 3.5 0 0 0 16.5 12z"/></svg>
+    <span id="sound-label">Sound off</span>
+  </button>
+  <script src="./journey.js" defer></script>
+</body>
+</html>

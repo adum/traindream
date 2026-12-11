@@ -1,0 +1,7 @@
+{
+  "title": "Lantern Vale",
+  "model": "openrouter/moonshotai/kimi-k3.1-pro",
+  "description": "Follow a vermilion narrow-gauge train through an endless miniature valley of pine woods, golden meadows, and lantern-lit stations.",
+  "entry": "index.html",
+  "preview": "preview.jpg"
+}
