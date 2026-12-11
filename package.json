@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node server.mjs",
     "build": "node scripts/build-site.mjs",
-    "check": "node --check gallery/gallery.js && node --check gallery/viewer.js && node --check gallery/embed.js && node --check lib/catalog.mjs && node --check server.mjs && node --check scripts/build-site.mjs && node --check versions/current/main.js && node --check versions/cinematic/main.js",
+    "check": "node --check gallery/gallery.js && node --check gallery/viewer.js && node --check gallery/embed.js && node --check lib/catalog.mjs && node --check server.mjs && node --check scripts/build-site.mjs && node --check versions/cinematic/main.js",
     "test": "node --test",
     "preview": "node server.mjs"
   },

@@ -29,7 +29,7 @@ The adapter announces readiness on page load (or after the supplied builds' load
 
 ## Packaging the page
 
-Use a static HTML/JavaScript build with relative asset paths such as `./assets/train.js`. For Vite projects, build with `base: './'` and copy the contents of its output folder here. A source-only React project needs to be built before it can run in the gallery. Keep each model's dependencies with its own assets. The two included builds use the locally bundled Three.js at `/vendor/three-0.165.0/`.
+Use a static HTML/JavaScript build with relative asset paths such as `./assets/train.js`. For Vite projects, build with `base: './'` and copy the contents of its output folder here. A source-only React project needs to be built before it can run in the gallery. Keep each model's dependencies with its own assets. Cinematic Journey uses the locally bundled Three.js at `/vendor/three-0.165.0/`.
 
 The viewer uses a sandboxed frame. Builds that require storage or other restricted frame features can be opened through **Standalone**. Keep controls for audio in the full version and start sound off.
 

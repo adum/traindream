@@ -17,7 +17,7 @@ Open `http://127.0.0.1:5173`. Refresh the gallery after adding a version. The de
 
 Put its static webpage and assets in `versions/<model-name>/`. Include an `index.html`, a `preview.jpg` (ideally square), and a `version.json` describing the model. See [the adding guide](versions/README.md) and [metadata example](versions/version.example.json).
 
-Each folder is preserved independently. GPT-5.5 created the original Endless Journey, GPT-5.6 Sol revised its rail audio, and GPT-6 Astra updated the journey and its controls. GPT-5.6 Sol created Cinematic Journey.
+Each folder is preserved independently. Folders beginning with an underscore are excluded from the gallery and the production build.
 
 ## Preview behavior
 
@@ -40,8 +40,6 @@ The build validates the catalog, includes all version folders, and emits `dist/c
 
 ## Included journeys
 
-**Endless Journey** has seven changing biomes, day and night, weather, steam, passengers, birds, settlements, bridges, and tunnels. Space pauses, M toggles sound, F requests fullscreen, and Speed cycles the pace. Rendering uses instancing, a rolling chunk window, incremental generation, pooled particles, and adaptive resolution. Sound starts off. Reduced-motion preferences start this journey paused.
-
-**Cinematic Journey** is the earlier mountain-to-neon-city presentation. The legacy `/cinematic/` URL redirects to its gallery viewer.
+**Cinematic Journey** by GPT-5.6 Sol travels from the mountains into a neon city. The legacy `/cinematic/` URL redirects to its gallery viewer.
 
 The original `src/` files remain as historical source. The gallery serves the independent copies under `versions/`.
