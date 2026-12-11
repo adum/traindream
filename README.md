@@ -15,6 +15,8 @@ Open `http://127.0.0.1:5173`. Refresh the gallery after adding a version. The de
 
 ## Add a model
 
+Give the next agent the [standalone train journey prompt](TRAIN_JOURNEY_PROMPT.md). It includes the shared creative brief and the files needed for a gallery entry.
+
 Put its static webpage and assets in `versions/<model-name>/`. Include an `index.html`, a `preview.jpg` (ideally square), and a `version.json` describing the model. See [the adding guide](versions/README.md) and [metadata example](versions/version.example.json).
 
 Each folder is preserved independently. Folders beginning with an underscore are excluded from the gallery and the production build.
@@ -24,7 +26,7 @@ Each folder is preserved independently. Folders beginning with an underscore are
 - Image mode creates no simulation frames. Live mode loads visible cards, keeps their audio off, and unloads cards outside the viewport or while the browser tab is hidden.
 - Opening a journey runs one implementation in an isolated frame. Its original controls and sound toggle remain available. **Standalone** opens its page directly.
 - Live previews share the GPU; performance depends on the number of visible cards, the implementations, and the device. Open one journey to assess its individual performance.
-- The shared original prompt is available from the gallery header.
+- The shared creative brief is available from the gallery header.
 
 ## Build and publish
 
