@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Dawnline Express</title>
+<style>
+  :root { color-scheme: dark; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1020; }
+  #scene { display: block; width: 100vw; height: 100vh; }
+  #ui {
+    position: fixed; left: 16px; bottom: 16px; z-index: 10;
+    font: 600 14px/1 system-ui, sans-serif;
+  }
+  #sound {
+    appearance: none; border: 1px solid rgba(255,255,255,0.35);
+    background: rgba(12,18,34,0.6); color: #eef2ff;
+    padding: 10px 14px; border-radius: 999px; cursor: pointer;
+    backdrop-filter: blur(6px); display: inline-flex; align-items: center; gap: 8px;
+  }
+  #sound:hover { border-color: rgba(255,255,255,0.6); }
+  #title {
+    position: fixed; left: 16px; top: 16px; z-index: 10;
+    color: #eef2ff; font: 700 18px/1.2 system-ui, sans-serif;
+    text-shadow: 0 2px 8px rgba(0,0,0,0.6); opacity: 0.9;
+  }
+  #title small { display: block; font-weight: 500; font-size: 12px; opacity: 0.7; margin-top: 4px; }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="title" data-gallery-ui>Dawnline Express<small>an endless procedural railway</small></div>
+<div id="ui" data-gallery-ui>
+  <button id="sound" type="button" aria-label="Turn sound on" aria-pressed="false" title="Sound off">
+    <span id="soundIcon">&#128263;</span><span id="soundLabel">Sound off</span>
+  </button>
+</div>
+<script src="./journey.js"></script>
+</body>
+</html>

@@ -17,6 +17,8 @@ Open `http://127.0.0.1:5173`. Refresh the gallery after adding a version. The de
 
 The default author is paid DeepSeek V4.1 Flash through OpenRouter (`openrouter/deepseek/deepseek-v4.1-flash`). Run `npm run journey:connect` once and paste your OpenRouter key into OpenCode’s private terminal prompt. OpenCode stores the credential in your user profile. For unattended environments, supply `OPENROUTER_API_KEY` through the environment instead.
 
+For Claude Opus 4.8 through the direct Anthropic API, run `npm run journey:connect:anthropic` once and enter your Anthropic API key in the terminal. Then `npm run journey:opus` starts a paid journey with `anthropic/claude-opus-4-8` using the same brief and browser checks. Unattended environments can supply `ANTHROPIC_API_KEY`.
+
 Run `npm run journey` to generate and test a journey. To choose another model, pass `npm run journey -- provider/model` or set `TRAINDREAM_MODEL`. The runner installs its own tools, gives OpenCode the shared brief, and serves the result in a temporary copy of the gallery. It captures the cover, checks visible motion in the embedded preview, exercises the full viewer and sound control, and sends failures back for up to two repairs. Passing entries are imported under `versions/` for the next publication. The terminal reports where screenshots and the test report are saved. Use `npm run journey -- --check <slug>` to replay the browser checks on a temporary copy of an existing entry.
 
 Give the next agent the [standalone train journey prompt](TRAIN_JOURNEY_PROMPT.md). It includes the shared creative brief and the files needed for a gallery entry.

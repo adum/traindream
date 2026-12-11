@@ -6,6 +6,8 @@
   "scripts": {
     "journey": "node scripts/run-journey.mjs",
     "journey:connect": "node scripts/run-journey.mjs --connect-openrouter",
+    "journey:connect:anthropic": "node scripts/run-journey.mjs --connect-anthropic",
+    "journey:opus": "node scripts/run-journey.mjs anthropic/claude-opus-4-8",
     "dev": "node server.mjs",
     "build": "node scripts/build-site.mjs",
     "check": "node --check gallery/gallery.js && node --check gallery/viewer.js && node --check gallery/embed.js && node --check lib/catalog.mjs && node --check server.mjs && node --check scripts/build-site.mjs && node --check versions/cinematic/main.js",

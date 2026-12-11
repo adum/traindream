@@ -1,0 +1,7 @@
+{
+  "title": "Dawnline Express",
+  "model": "anthropic/claude-opus-4-8",
+  "description": "A chase-cam ride follows a glowing train over an endless procedurally generated railway through rolling hills, forests, lakes, and tunnels under a shifting dawn sky.",
+  "entry": "index.html",
+  "preview": "preview.jpg"
+}

@@ -109,8 +109,9 @@ async function generate() {
   }
 }
 
-if (option === '--connect-openrouter') {
-  const login = spawnSync(openCodeBinary(), ['auth', 'login', '--provider', 'openrouter'], {stdio: 'inherit'});
+if (option === '--connect-openrouter' || option === '--connect-anthropic') {
+  const provider = option.slice('--connect-'.length);
+  const login = spawnSync(openCodeBinary(), ['auth', 'login', '--provider', provider, '--method', 'key'], {stdio: 'inherit'});
   if (login.error) throw login.error;
   process.exitCode = login.status ?? 1;
 } else if(option==='--check') {
