@@ -1,0 +1,8 @@
+{
+  "title": "Aurora Rail",
+  "model": "opencode/deepseek-v4.1-flash-free",
+  "modelReleased": "2026-09-10",
+  "description": "A stylized steam train rides an endless curved railway through cycling meadow, autumn, desert and snow landscapes beneath a shifting procedural sky.",
+  "entry": "index.html",
+  "preview": "preview.jpg"
+}

@@ -1,0 +1,8 @@
+{
+  "title": "Sunbell Express",
+  "model": "gpt-6.3-astra",
+  "modelReleased": "2026-12-11",
+  "description": "A vermilion steam train winds over turquoise island waters, through windmill meadows and into snowy mountain passes beneath a flotilla of striped balloons.",
+  "entry": "index.html",
+  "preview": "preview.jpg"
+}

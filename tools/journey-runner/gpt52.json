@@ -1,0 +1,20 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "openai": {
+      "models": {
+        "gpt-5.2-2025-12-11": {
+          "name": "GPT-5.2 (2025-12-11)",
+          "family": "gpt",
+          "release_date": "2025-12-11",
+          "reasoning": true,
+          "attachment": true,
+          "tool_call": true,
+          "modalities": { "input": ["text", "image"], "output": ["text"] },
+          "limit": { "context": 400000, "input": 272000, "output": 128000 },
+          "cost": { "input": 1.75, "output": 14, "cache_read": 0.175 }
+        }
+      }
+    }
+  }
+}

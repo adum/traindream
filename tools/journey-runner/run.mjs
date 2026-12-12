@@ -8,6 +8,7 @@ import { check, copyGallery, makeLab, root } from './check.mjs';
 const [option,argument]=process.argv.slice(2);
 const slugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const defaultModel = 'openrouter/deepseek/deepseek-v4.1-flash';
+const gpt52Snapshot = 'openai/gpt-5.2-2025-12-11';
 
 function openCodeBinary() {
   const req = createRequire(import.meta.url);
@@ -31,6 +32,10 @@ async function generate() {
   const workspace=resuming ? path.resolve(argument) : await mkdtemp(path.join(tmpdir(),'traindream-author-'));
   console.log('OpenCode workspace:',workspace,'Model:',model);
   const binary=openCodeBinary();
+  // OpenCode lists the rolling alias. Register the dated API model for this run only.
+  if (model === gpt52Snapshot) {
+    await cp(path.join(root, 'tools/journey-runner/gpt52.json'), path.join(workspace, 'opencode.json'), {force: false});
+  }
   await cp(path.join(root,'TRAIN_JOURNEY_PROMPT.md'),path.join(workspace,'TRAIN_JOURNEY_PROMPT.md'));
   // OpenCode can inspect its entire test harness without leaving the author workspace.
   const harness = path.join(workspace, 'test-harness');
@@ -52,9 +57,7 @@ async function generate() {
     "await cp('submission',path.join(lab,'versions',slug),{recursive:true});",
     'console.log(await check(lab,slug,'+JSON.stringify(model)+'));'
   ].join('\n'));
-  const hasSlug = (await readdir(workspace)).includes('slug.txt');
-  let feedback='';
-  for(let attempt=1;attempt<=3;attempt++) {
+  if (!resuming || !(await readdir(workspace)).includes('slug.txt')) {
     const prompt=[
       'Read TRAIN_JOURNEY_PROMPT.md. Build the journey in this workspace using your file editing tools.',
       'First write slug.txt and submission/version.json. Build a small moving scene in submission/index.html, save it, then add detail in separate edits. The gallery and browser harness are already set up.',
@@ -62,57 +65,46 @@ async function generate() {
       'The published gallery embeds your static files in an opaque-origin iframe without CORS headers. Use classic scripts or bundle module dependencies into a classic script.',
       'Use exactly '+model+' as the model credit. The runner creates preview.jpg from your moving scene.',
       'If you can verify this model’s original public release date, include it as modelReleased (YYYY-MM-DD) in version.json. Otherwise omit it.',
-      'For feedback while building, run node test-ride.mjs as soon as your page and metadata exist. The test harness and screenshots are inside this workspace. It launches a real browser and prints test failures and frame timing. Inspect the images if supported, improve the ride, and rerun as needed.',
+      'To test your own work, run node test-ride.mjs as soon as your page and metadata exist. The test harness and screenshots are inside this workspace. It launches a real browser and prints test failures and frame timing. Inspect the images if supported, improve the ride, and rerun as needed.',
       'Finish once the check passes and the train and track are visible. The same independent check runs at handoff.',
-      feedback
     ].join('\n');
-    if(!resuming || !hasSlug || attempt>1) {
-      // This route can exhaust its response limit before its first file edit at default effort.
-      const variant = model === defaultModel ? ['--variant', 'low'] : [];
-      const run=spawnSync(binary,['run','--model',model,...variant,prompt],{
-        cwd:workspace,stdio:['ignore','inherit','inherit'],timeout:15*60*1000,windowsHide:true
-      });
-      if(run.error?.code==='ETIMEDOUT') console.log('Authoring time limit reached. Checking the saved submission.');
-      else if(run.error || run.status!==0) throw Error('OpenCode run failed: '+(run.error?.message ?? run.status));
-    }
-    let accepted;
-    try {
-      const slug=(await readFile(path.join(workspace,'slug.txt'),'utf8')).trim();
-      if(!slugPattern.test(slug)) throw Error('slug.txt must contain one lowercase journey slug.');
-      if((await readdir(path.join(root,'versions'))).includes(slug)) throw Error('That gallery slug already exists. Choose a unique slug.');
-      // Fresh validation directory on each attempt avoids stale assets masking a fix.
-      const attemptLab=await makeLab();
-      const output=path.join(attemptLab,'versions',slug);
-      await cp(path.join(workspace,'submission'),output,{recursive:true,filter:async src=>{
-        if((await lstat(src)).isSymbolicLink()) throw Error('Bundle assets as ordinary files.');
-        return !path.basename(src).startsWith('.') && path.basename(src)!=='node_modules';
-      }});
-      try {
-        const result=await check(attemptLab,slug,model);
-        await writeFile(path.join(attemptLab,'report.json'),JSON.stringify(result,null,2));
-        console.log(result,'Evidence:',attemptLab);
-      } catch(error) {
-        for(const name of ['frame-before.png','frame-after.png','full-view.png']) {
-          try {await cp(path.join(attemptLab,name),path.join(workspace,name));} catch(e){if(e.code!=='ENOENT')throw e;}
-        }
-        throw error;
-      }
-      accepted={slug,output};
-    } catch(error) {
-      feedback='Fix this validation failure in the existing submission: '+error.message+'. Review any captured PNG files in the workspace.';
-      console.error(feedback);
-      if(attempt===3) throw error;
-    }
-    if(accepted) {
-      await importEntry(accepted.slug,accepted.output);
-      return;
-    }
+    // This route can exhaust its response limit before its first file edit at default effort.
+    const variant = [];
+    if (model === defaultModel) variant.push('--variant', 'low');
+    if (model === gpt52Snapshot) variant.push('--variant', 'xhigh');
+    const run=spawnSync(binary,['run','--model',model,...variant,prompt],{
+      cwd:workspace,stdio:['ignore','inherit','inherit'],timeout:15*60*1000,windowsHide:true
+    });
+    if(run.error?.code==='ETIMEDOUT') console.log('Authoring time limit reached. Checking the saved submission.');
+    else if(run.error || run.status!==0) throw Error('OpenCode run failed: '+(run.error?.message ?? run.status));
   }
+
+  // Validate once after handoff. No results go back to the author.
+  const slug = (await readFile(path.join(workspace, 'slug.txt'), 'utf8')).trim();
+  if (!slugPattern.test(slug)) throw Error('slug.txt must contain one lowercase journey slug.');
+  if ((await readdir(path.join(root, 'versions'))).includes(slug)) {
+    throw Error('That gallery slug already exists. Choose a unique slug.');
+  }
+  const lab = await makeLab();
+  console.log('Browser reports and screenshots:', lab);
+  const output = path.join(lab, 'versions', slug);
+  await cp(path.join(workspace, 'submission'), output, {
+    recursive: true,
+    filter: async src => {
+      if ((await lstat(src)).isSymbolicLink()) throw Error('Bundle assets as ordinary files.');
+      return !path.basename(src).startsWith('.') && path.basename(src) !== 'node_modules';
+    }
+  });
+  const result = await check(lab, slug, model);
+  await writeFile(path.join(lab, 'report.json'), JSON.stringify(result, null, 2));
+  console.log(result);
+  await importEntry(slug, output);
 }
 
-if (option === '--connect-openrouter' || option === '--connect-anthropic') {
+if (['--connect-openrouter', '--connect-anthropic', '--connect-openai'].includes(option)) {
   const provider = option.slice('--connect-'.length);
-  const login = spawnSync(openCodeBinary(), ['auth', 'login', '--provider', provider, '--method', 'key'], {stdio: 'inherit'});
+  const method = provider === 'openai' ? 'Manually enter API Key' : 'key';
+  const login = spawnSync(openCodeBinary(), ['auth', 'login', '--provider', provider, '--method', method], {stdio: 'inherit'});
   if (login.error) throw login.error;
   process.exitCode = login.status ?? 1;
 } else if(option==='--check') {

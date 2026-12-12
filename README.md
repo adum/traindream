@@ -19,7 +19,11 @@ The default author is paid DeepSeek V4.1 Flash through OpenRouter (`openrouter/d
 
 For Claude Opus 4.8 through the direct Anthropic API, run `npm run journey:connect:anthropic` once and enter your Anthropic API key in the terminal. Then `npm run journey:opus` starts a paid journey with `anthropic/claude-opus-4-8` using the same brief and browser checks. Unattended environments can supply `ANTHROPIC_API_KEY`.
 
-Run `npm run journey` to generate and test a journey. To choose another model, pass `npm run journey -- provider/model` or set `TRAINDREAM_MODEL`. The runner installs its own tools, gives OpenCode the shared brief, and serves the result in a temporary copy of the gallery. It captures the cover, checks visible motion in the embedded preview, exercises the full viewer and sound control, and sends failures back for up to two repairs. Passing entries are imported under `versions/` for the next publication. The terminal reports where screenshots and the test report are saved. Use `npm run journey -- --check <slug>` to replay the browser checks on a temporary copy of an existing entry.
+For the direct OpenAI API, run `npm run journey:connect:openai` once and enter your OpenAI API key at the terminal prompt. Unattended runs can use `OPENAI_API_KEY`. Run `npm run journey:gpt52` for the paid `openai/gpt-5.2-2025-12-11` snapshot at `xhigh` reasoning effort. The snapshot configuration applies only to its temporary authoring workspace.
+
+Run `npm run journey` to generate and test a journey. To choose another model, pass `npm run journey -- provider/model` or set `TRAINDREAM_MODEL`. Every model gets the same brief, one 15-minute authoring session, and access to the same browser self-test. Let the model work independently. The runner never sends follow-up feedback or starts a repair session.
+
+After the session, the runner captures the cover, checks motion in the embedded preview, and tests the full viewer and sound control in a fresh gallery. Only passing entries are imported under `versions/`. The terminal reports failures and the workspace path for inspection. Use `npm run journey -- --check <slug>` to replay the browser checks on a temporary copy of an existing entry.
 
 Give the next agent the [standalone train journey prompt](TRAIN_JOURNEY_PROMPT.md). It includes the shared creative brief and the files needed for a gallery entry.
 
