@@ -3,12 +3,13 @@ import { cp, lstat, mkdtemp, readFile, readdir, rename, writeFile } from 'node:f
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
-import { check, copyGallery, makeLab, root } from './check.mjs';
+import { check, copyGallery, makeLab, root, writeReport } from './check.mjs';
+import { availableSlug, slugPattern } from './slug.mjs';
 
 const [option,argument]=process.argv.slice(2);
-const slugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const defaultModel = 'openrouter/deepseek/deepseek-v4.1-flash';
 const gpt52Snapshot = 'openai/gpt-5.2-2025-12-11';
+const qwen4Max = 'openrouter/qwen/qwen4-max';
 
 function openCodeBinary() {
   const req = createRequire(import.meta.url);
@@ -25,13 +26,7 @@ async function importEntry(slug, output) {
   console.log('Added to the local gallery:',path.join(versions,slug));
 }
 
-async function generate() {
-  const resuming=option==='--resume';
-  const model=(resuming ? process.argv[4] : option) || process.env.TRAINDREAM_MODEL || defaultModel;
-  if (!/^[\w.-]+\/[\w.:/-]+$/.test(model)) throw Error('Use a provider/model identifier.');
-  const workspace=resuming ? path.resolve(argument) : await mkdtemp(path.join(tmpdir(),'traindream-author-'));
-  console.log('OpenCode workspace:',workspace,'Model:',model);
-  const binary=openCodeBinary();
+async function prepareWorkspace(workspace, model) {
   // OpenCode lists the rolling alias. Register the dated API model for this run only.
   if (model === gpt52Snapshot) {
     await cp(path.join(root, 'tools/journey-runner/gpt52.json'), path.join(workspace, 'opencode.json'), {force: false});
@@ -40,8 +35,10 @@ async function generate() {
   // OpenCode can inspect its entire test harness without leaving the author workspace.
   const harness = path.join(workspace, 'test-harness');
   await copyGallery(harness);
-  const checker = 'tools/journey-runner/check.mjs';
-  await cp(path.join(root, checker), path.join(harness, checker));
+  for (const file of ['check.mjs', 'measure.mjs']) {
+    const checker = path.join('tools', 'journey-runner', file);
+    await cp(path.join(root, checker), path.join(harness, checker));
+  }
   for (const name of ['playwright', 'playwright-core', 'pngjs']) {
     const pkg = createRequire(import.meta.url).resolve(name + '/package.json');
     await cp(path.dirname(pkg), path.join(harness, 'node_modules', name), {recursive: true});
@@ -49,15 +46,31 @@ async function generate() {
   await writeFile(path.join(workspace,'test-ride.mjs'),[
     "import { cp, readFile } from 'node:fs/promises';",
     "import path from 'node:path';",
+    "import { fileURLToPath } from 'node:url';",
     "import { check, makeLab } from './test-harness/tools/journey-runner/check.mjs';",
-    "const slug=(await readFile('slug.txt','utf8')).trim();",
+    "const workspace = fileURLToPath(new URL('./', import.meta.url));",
+    "const slug=(await readFile(path.join(workspace,'slug.txt'),'utf8')).trim();",
     "if(!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) throw Error('Choose a lowercase slug.');",
-    "const lab=await makeLab(process.cwd());",
+    "const lab=await makeLab(workspace);",
     "console.log('Screenshots:',lab);",
-    "await cp('submission',path.join(lab,'versions',slug),{recursive:true});",
-    'console.log(await check(lab,slug,'+JSON.stringify(model)+'));'
+    "await cp(path.join(workspace,'submission'),path.join(lab,'versions',slug),{recursive:true});",
+    'console.log(await check(lab,slug,'+JSON.stringify(model)+',{authoring:"self_test"}));'
   ].join('\n'));
-  if (!resuming || !(await readdir(workspace)).includes('slug.txt')) {
+}
+
+async function generate() {
+  const resuming=option==='--resume';
+  if (resuming && !argument) throw Error('Provide the saved author workspace after --resume.');
+  const model=(resuming ? process.argv[4] : option) || process.env.TRAINDREAM_MODEL || defaultModel;
+  if (!/^[\w.-]+\/[\w.:/-]+$/.test(model)) throw Error('Use a provider/model identifier.');
+  const workspace=resuming ? path.resolve(argument) : await mkdtemp(path.join(tmpdir(),'traindream-author-'));
+  console.log('OpenCode workspace:',workspace,'Model:',model);
+  const report = { model, authoring: 'resumed', validation: 'not_run' };
+  const lab = await makeLab();
+  console.log('Browser reports and screenshots:', lab);
+  if (!resuming) {
+    const binary = openCodeBinary();
+    await prepareWorkspace(workspace, model);
     const prompt=[
       'Read TRAIN_JOURNEY_PROMPT.md. Build the journey in this workspace using your file editing tools.',
       'First write slug.txt and submission/version.json. Build a small moving scene in submission/index.html, save it, then add detail in separate edits. The gallery and browser harness are already set up.',
@@ -71,22 +84,44 @@ async function generate() {
     // This route can exhaust its response limit before its first file edit at default effort.
     const variant = [];
     if (model === defaultModel) variant.push('--variant', 'low');
-    if (model === gpt52Snapshot) variant.push('--variant', 'xhigh');
+    if (model === gpt52Snapshot || model === qwen4Max) variant.push('--variant', 'xhigh');
+    const started = Date.now();
     const run=spawnSync(binary,['run','--model',model,...variant,prompt],{
-      cwd:workspace,stdio:['ignore','inherit','inherit'],timeout:15*60*1000,windowsHide:true
+      cwd:workspace,stdio:['ignore','inherit','inherit'],timeout: 2 * 60 * 60 * 1000,windowsHide:true
     });
-    if(run.error?.code==='ETIMEDOUT') console.log('Authoring time limit reached. Checking the saved submission.');
-    else if(run.error || run.status!==0) throw Error('OpenCode run failed: '+(run.error?.message ?? run.status));
+    report.authoringSeconds = (Date.now() - started) / 1000;
+    if (run.error?.code === 'ETIMEDOUT') {
+      report.authoring = 'timed_out';
+      console.error('Two-hour authoring limit reached. Checking the saved draft only.');
+    } else if (run.error || run.status !== 0) {
+      report.authoring = 'failed';
+      report.error = 'OpenCode run failed: ' + (run.error?.message ?? run.status);
+      await writeReport(lab, report);
+      throw Error(report.error);
+    } else {
+      report.authoring = 'completed';
+    }
   }
 
   // Validate once after handoff. No results go back to the author.
-  const slug = (await readFile(path.join(workspace, 'slug.txt'), 'utf8')).trim();
-  if (!slugPattern.test(slug)) throw Error('slug.txt must contain one lowercase journey slug.');
-  if ((await readdir(path.join(root, 'versions'))).includes(slug)) {
-    throw Error('That gallery slug already exists. Choose a unique slug.');
+  let slug;
+  try {
+    slug = await stageSubmission(workspace, lab);
+  } catch (error) {
+    await writeReport(lab, { ...report, validation: 'failed', error: error.message });
+    throw error;
   }
-  const lab = await makeLab();
-  console.log('Browser reports and screenshots:', lab);
+  console.log(await check(lab, slug, model, report));
+  if (report.authoring === 'timed_out') {
+    throw Error('Draft passed validation but authoring timed out. The draft remains in the workspace.');
+  }
+  await importEntry(slug, path.join(lab, 'versions', slug));
+}
+
+async function stageSubmission(workspace, lab) {
+  const requested = (await readFile(path.join(workspace, 'slug.txt'), 'utf8')).trim();
+  const slug = availableSlug(requested, await readdir(path.join(root, 'versions')));
+  if (slug !== requested) console.log('Gallery folder', requested, 'already exists. Checking as', slug);
   const output = path.join(lab, 'versions', slug);
   await cp(path.join(workspace, 'submission'), output, {
     recursive: true,
@@ -95,10 +130,7 @@ async function generate() {
       return !path.basename(src).startsWith('.') && path.basename(src) !== 'node_modules';
     }
   });
-  const result = await check(lab, slug, model);
-  await writeFile(path.join(lab, 'report.json'), JSON.stringify(result, null, 2));
-  console.log(result);
-  await importEntry(slug, output);
+  return slug;
 }
 
 if (['--connect-openrouter', '--connect-anthropic', '--connect-openai'].includes(option)) {
@@ -113,8 +145,5 @@ if (['--connect-openrouter', '--connect-anthropic', '--connect-openai'].includes
   console.log('Browser reports and screenshots:',lab);
   const folder=path.join(lab,'versions',argument);
   await cp(path.join(root,'versions',argument),folder,{recursive:true});
-  const {model}=JSON.parse(await readFile(path.join(folder,'version.json'),'utf8'));
-  const report=await check(lab,argument,model);
-  await writeFile(path.join(lab,'report.json'),JSON.stringify(report,null,2));
-  console.log(report);
+  console.log(await check(lab,argument));
 } else { await generate(); }

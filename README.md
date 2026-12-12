@@ -17,13 +17,21 @@ Open `http://127.0.0.1:5173`. Refresh the gallery after adding a version. The de
 
 The default author is paid DeepSeek V4.1 Flash through OpenRouter (`openrouter/deepseek/deepseek-v4.1-flash`). Run `npm run journey:connect` once and paste your OpenRouter key into OpenCode’s private terminal prompt. OpenCode stores the credential in your user profile. For unattended environments, supply `OPENROUTER_API_KEY` through the environment instead.
 
+Run `npm run journey:qwen` for Qwen4 Max through the same OpenRouter connection. It uses `openrouter/qwen/qwen4-max` with `xhigh` reasoning effort.
+
 For Claude Opus 4.8 through the direct Anthropic API, run `npm run journey:connect:anthropic` once and enter your Anthropic API key in the terminal. Then `npm run journey:opus` starts a paid journey with `anthropic/claude-opus-4-8` using the same brief and browser checks. Unattended environments can supply `ANTHROPIC_API_KEY`.
 
 For the direct OpenAI API, run `npm run journey:connect:openai` once and enter your OpenAI API key at the terminal prompt. Unattended runs can use `OPENAI_API_KEY`. Run `npm run journey:gpt52` for the paid `openai/gpt-5.2-2025-12-11` snapshot at `xhigh` reasoning effort. The snapshot configuration applies only to its temporary authoring workspace.
 
-Run `npm run journey` to generate and test a journey. To choose another model, pass `npm run journey -- provider/model` or set `TRAINDREAM_MODEL`. Every model gets the same brief, one 15-minute authoring session, and access to the same browser self-test. Let the model work independently. The runner never sends follow-up feedback or starts a repair session.
+Run `npm run journey` to generate and test a journey. To choose another model, pass `npm run journey -- provider/model` or set `TRAINDREAM_MODEL`. Every model gets the same brief, one authoring session of up to two hours, and access to the same browser self-test. Let the model work independently. The runner never sends follow-up feedback or starts a repair session.
 
-After the session, the runner captures the cover, checks motion in the embedded preview, and tests the full viewer and sound control in a fresh gallery. Only passing entries are imported under `versions/`. The terminal reports failures and the workspace path for inspection. Use `npm run journey -- --check <slug>` to replay the browser checks on a temporary copy of an existing entry.
+The self-test resolves paths from its own location, so `node test-ride.mjs` in the workspace and `node ../test-ride.mjs` in a build subfolder test the same submission. After the session, the runner checks a fresh copy independently. Use `npm run journey -- --check <slug>` to run the same checks on a temporary copy of an existing entry.
+
+The terminal prints the folder containing screenshots and `report.json`. The report records authoring and validation separately. A timed-out session gets a diagnostic check of the saved draft and exits unsuccessfully even if that draft passes. The runner imports completed, passing entries under `versions/`.
+
+If a folder name is taken, the runner checks and imports the new ride using the first available suffix (`-2`, `-3`, etc.). It keeps the original entry and both titles intact. To recover a completed submission after a failed import, run `npm run journey -- --resume "<workspace>" <provider/model>` with the workspace and model printed at the start of the run. This checks and imports the saved files without starting another model session.
+
+The checker verifies motion in both previews and the full viewer, captures browser errors, and tests for silence, an audio signal, and silence again as it toggles sound. It samples Chrome’s displayed frames over three seconds in the full viewer and reports FPS and the 95th-percentile frame interval. These measurements describe the test machine and viewport.
 
 Give the next agent the [standalone train journey prompt](TRAIN_JOURNEY_PROMPT.md). It includes the shared creative brief and the files needed for a gallery entry.
 
