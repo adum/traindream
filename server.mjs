@@ -3,7 +3,7 @@ import { createReadStream } from 'node:fs';
 import { stat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readCatalog, prepareVersionHtml } from './lib/catalog.mjs';
+import { readCatalog, prepareVersionHtml, experimentsPage } from './lib/catalog.mjs';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const host = '127.0.0.1';
@@ -20,6 +20,11 @@ const server = createServer(async (request, response) => {
     const pathname = decodeURIComponent(url.pathname);
     const headers = {'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
     if (process.env.TRAINDREAM_HOSTED_ASSETS !== '1') headers['Access-Control-Allow-Origin'] = '*';
+    if (pathname === '/experiments' || pathname === '/experiments/' || pathname === '/experiments/index.html') {
+      const html = await readFile(path.join(root, 'index.html'), 'utf8');
+      response.writeHead(200, {...headers,'Content-Type': mimeTypes.get('.html')});
+      response.end(experimentsPage(html)); return;
+    }
     if (pathname === '/catalog.json') {
       const catalog = await readCatalog(root);
       response.writeHead(200, {...headers,'Content-Type':'application/json; charset=utf-8'});

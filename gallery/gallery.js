@@ -10,6 +10,10 @@ const status = document.querySelector('#liveStatus');
 const filters = document.querySelector('#filters');
 const count = document.querySelector('#resultCount');
 const noMatches = document.querySelector('#noMatches');
+const experiments = document.body.hasAttribute('data-experiments');
+const currentPage = experiments ? '/experiments/' : '/';
+document.querySelector(`.section-links a[href="${currentPage}"]`).setAttribute('aria-current', 'page');
+document.querySelector('.experiment-intro').hidden = !experiments;
 const records = new Map();
 let observer;
 
@@ -87,9 +91,10 @@ function applyFilters() {
       || (origin.value !== 'all' && origin.value !== info?.origin);
     if (!article.hidden) matches++;
   }
+  const noun = experiments ? 'experiment' : 'journey';
   count.value = matches === records.size
-    ? `${matches} journey${matches === 1 ? '' : 's'}`
-    : `${matches} of ${records.size} journeys`;
+    ? `${matches} ${noun}${matches === 1 ? '' : 's'}`
+    : `${matches} of ${records.size} ${noun}s`;
   noMatches.hidden = matches > 0 || !records.size;
   reconcile();
 }
@@ -99,6 +104,21 @@ function modelIcon(value) {
   const icon = option.querySelector('img').cloneNode();
   icon.alt = icon.title = option.title;
   return icon;
+}
+
+function addExperimentDetails(details, version) {
+  if (!version.experimentNote && !version.prompt && !version.approach) return;
+  const section = element('div', 'experiment-details');
+  if (version.experimentNote) {
+    section.append(element('h3', '', 'What changed'), element('p', '', version.experimentNote));
+  }
+  for (const [label, text] of [['Prompt', version.prompt], ['Approach', version.approach]]) {
+    if (!text) continue;
+    const item = element('details');
+    item.append(element('summary', '', label), element('p', '', text));
+    section.append(item);
+  }
+  details.append(section);
 }
 
 function addCard(version, index) {
@@ -143,6 +163,7 @@ function addCard(version, index) {
   if (info) meta.append(modelIcon(info.weights), modelIcon(info.origin));
   if (meta.childElementCount) details.append(meta);
   if (version.description) details.append(element('p', 'card-description', version.description));
+  if (version.experiment) addExperimentDetails(details, version);
   article.append(link, details);
   grid.append(article);
   const record = { version, info, article, link, badge, frame: null, visible: false, failed: false };
@@ -184,14 +205,16 @@ async function loadCollection() {
   try {
     const response = await fetch('/catalog.json', { cache: 'no-store' });
     if (!response.ok) throw new Error('Catalog unavailable');
-    const { versions } = await response.json();
-    if (!Array.isArray(versions)) throw new Error('Invalid catalog');
+    const catalog = await response.json();
+    if (!Array.isArray(catalog.versions)) throw new Error('Invalid catalog');
+    const versions = catalog.versions.filter(version => Boolean(version.experiment) === experiments);
     observer = new IntersectionObserver(entries => {
       for (const entry of entries) records.get(entry.target).visible = entry.isIntersecting;
       reconcile();
     }, { threshold: 0.01 });
     versions.forEach(addCard);
-    document.querySelector('#emptyState').hidden = versions.length > 0;
+    document.querySelector(experiments ? '#emptyExperiments' : '#emptyState').hidden = versions.length > 0;
+    document.querySelector('.live-control').hidden = !versions.length;
     toggle.disabled = versions.length === 0;
     // A restored form value must never silently start several WebGL implementations.
     toggle.checked = false;

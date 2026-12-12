@@ -162,7 +162,7 @@ async function checkRide(lab, report) {
     meta.preview = 'preview.jpg';
     await writeFile(path.join(folder, 'version.json'), JSON.stringify(meta, null, 2) + '\n');
     await readCatalog(lab);
-    await page.goto(url);
+    await page.goto(meta.experiment ? url + '/experiments/' : url);
     const card = page.locator('[data-version="' + slug + '"]');
     await card.locator('.cover-image').evaluate(img => img.decode());
     checks.push('gallery image');

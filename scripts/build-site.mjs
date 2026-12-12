@@ -1,7 +1,7 @@
 import { copyFile, cp, mkdir, readFile, readdir, rm, writeFile, lstat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { readCatalog, prepareVersionHtml } from '../lib/catalog.mjs';
+import { readCatalog, prepareVersionHtml, experimentsPage } from '../lib/catalog.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dist = path.resolve(root, 'dist');
@@ -16,6 +16,8 @@ await cp(path.join(root,'gallery'),path.join(client,'gallery'),{recursive:true})
 await cp(path.join(root,'view'),path.join(client,'view'),{recursive:true});
 await cp(path.join(root,'public'),client,{recursive:true});
 await copyFile(path.join(root,'index.html'),path.join(client,'index.html'));
+await mkdir(path.join(client,'experiments'), {recursive:true});
+await writeFile(path.join(client,'experiments','index.html'), experimentsPage(await readFile(path.join(root,'index.html'),'utf8')));
 await writeFile(path.join(client,'catalog.json'),JSON.stringify(catalog,null,2));
 // Static-asset hosts may serve a file before invoking the Worker.
 await writeFile(path.join(client,'_headers'), '/*\n  Access-Control-Allow-Origin: *\n  X-Content-Type-Options: nosniff\n  Referrer-Policy: strict-origin-when-cross-origin\n/catalog.json\n  Cache-Control: no-cache\n');

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { readCatalog, prepareVersionHtml } from '../lib/catalog.mjs';
+import { readCatalog, prepareVersionHtml, experimentsPage } from '../lib/catalog.mjs';
 
 async function fixture() {
   const root = await mkdtemp(path.join(tmpdir(), 'traindream-catalog-'));
@@ -41,6 +41,31 @@ test('discovers a dropped build, reads attribution and preview, and respects dis
   assert.equal(catalog.versions[0].entry, '/versions/first-model/index.html');
 }));
 
+test('keeps experiments distinct from standard runs with the same credit', () => usingFixture(async f => {
+  await f.add('original', {model: 'Model A', prompt: 'ignored'});
+  await f.add('repeat', {model: 'Model A', experiment: true, experimentNote: 'Run 2', prompt: 'A train\nat night', approach: 'Fresh session'});
+  await f.add('variation', {experiment: true, approach: 'Changed tools'});
+  const { versions } = await readCatalog(f.root);
+  assert.deepEqual(versions.filter(v => !v.experiment).map(v => v.id), ['original']);
+  assert.equal(versions.find(v => v.id === 'original').prompt, undefined);
+  const experiments = versions.filter(v => v.experiment);
+  assert.deepEqual(experiments.map(v => v.id), ['repeat', 'variation']);
+  assert.equal(experiments[0].experimentNote, 'Run 2');
+  assert.equal(experiments[0].prompt, 'A train\nat night');
+  assert.equal(experiments[0].approach, 'Fresh session');
+  assert.equal(experiments[1].prompt, '');
+  assert.equal(experiments[1].approach, 'Changed tools');
+}));
+
+test('experiments use the shared gallery with a dedicated heading and title', async () => {
+  const home = await readFile(new URL('../index.html', import.meta.url), 'utf8');
+  assert.match(home, /href="\/experiments\/"/);
+  const html = experimentsPage(home);
+  assert.match(html, /<body data-experiments>/);
+  assert.match(html, /<title>Experiments — Traindream<\/title>/);
+  assert.match(html, /<h1 id="collectionTitle">Experiments<\/h1>/);
+});
+
 test('sorts by model release newest first, ahead of undated journeys', () => usingFixture(async f => {
   await f.add('undated', {order: 0});
   await f.add('older', {modelReleased: '2025-12-31', order: 1});
@@ -72,6 +97,9 @@ test('rejects missing entries, invalid metadata, missing previews, and unsafe as
     [{ entry: 'missing.html' }, /missing HTML entry/],
     [{ preview: 'missing.jpg' }, /existing PNG/],
     [{ modelReleased: '2026-02-30' }, /calendar date/],
+    [{ experiment: 'false' }, /experiment must be true or false/],
+    [{ experiment: true, prompt: {} }, /prompt must be text/],
+    [{ experiment: true, approach: 42 }, /approach must be text/],
     [[], /must contain an object/]
   ]) {
     await t.test(JSON.stringify(metadata), () => usingFixture(async f => {

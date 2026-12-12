@@ -10,6 +10,11 @@ try {
   const id = new URLSearchParams(location.search).get('version');
   const version = versions.find(item => item.id === id);
   if (!version) throw new Error('Journey not found');
+  if (version.experiment) {
+    const back = document.querySelector('.viewer-back');
+    back.href = '/experiments/';
+    back.textContent = 'Experiments';
+  }
   document.title = `${version.title}${version.model ? ` · ${version.model}` : ''} — Traindream`;
   document.querySelector('#viewerTitle').textContent = version.title;
   renderModelCredit(document.querySelector('#viewerModel'), version.model);
