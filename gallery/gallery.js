@@ -1,4 +1,5 @@
 import { renderModelCredit } from './model-credit.js';
+import { modelInfo } from './model-info.js';
 
 const releaseDate = new Intl.DateTimeFormat('en-US', {
   month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
@@ -6,6 +7,9 @@ const releaseDate = new Intl.DateTimeFormat('en-US', {
 const grid = document.querySelector('#gallery');
 const toggle = document.querySelector('#liveToggle');
 const status = document.querySelector('#liveStatus');
+const filters = document.querySelector('#filters');
+const count = document.querySelector('#resultCount');
+const noMatches = document.querySelector('#noMatches');
 const records = new Map();
 let observer;
 
@@ -69,13 +73,36 @@ function updateStatus() {
 
 function reconcile() {
   for (const record of records.values()) {
-    if (toggle.checked && record.visible && !document.hidden) start(record);
+    if (toggle.checked && !record.article.hidden && record.visible && !document.hidden) start(record);
     else stop(record);
   }
   updateStatus();
 }
 
+function applyFilters() {
+  const { weights, origin } = filters.elements;
+  let matches = 0;
+  for (const { article, info } of records.values()) {
+    article.hidden = (weights.value !== 'all' && weights.value !== info?.weights)
+      || (origin.value !== 'all' && origin.value !== info?.origin);
+    if (!article.hidden) matches++;
+  }
+  count.value = matches === records.size
+    ? `${matches} journey${matches === 1 ? '' : 's'}`
+    : `${matches} of ${records.size} journeys`;
+  noMatches.hidden = matches > 0 || !records.size;
+  reconcile();
+}
+
+function modelIcon(value) {
+  const option = filters.querySelector(`input[value="${value}"]`).closest('label');
+  const icon = option.querySelector('img').cloneNode();
+  icon.alt = icon.title = option.title;
+  return icon;
+}
+
 function addCard(version, index) {
+  const info = modelInfo(version.model);
   const article = element('article', 'version-card');
   article.dataset.version = version.id;
   const link = element('a', 'preview-link');
@@ -107,15 +134,18 @@ function addCard(version, index) {
   renderModelCredit(credit, version.model);
   titleRow.append(title, credit);
   details.append(titleRow);
+  const meta = element('div', 'card-meta');
   if (version.modelReleased) {
     const date = element('time', 'model-release', 'Released ' + releaseDate.format(new Date(version.modelReleased)));
     date.dateTime = version.modelReleased;
-    details.append(date);
+    meta.append(date);
   }
+  if (info) meta.append(modelIcon(info.weights), modelIcon(info.origin));
+  if (meta.childElementCount) details.append(meta);
   if (version.description) details.append(element('p', 'card-description', version.description));
   article.append(link, details);
   grid.append(article);
-  const record = { version, article, link, badge, frame: null, visible: false, failed: false };
+  const record = { version, info, article, link, badge, frame: null, visible: false, failed: false };
   records.set(link, record);
   observer.observe(link);
 }
@@ -132,6 +162,12 @@ window.addEventListener('message', event => {
   }
 });
 
+filters.addEventListener('change', applyFilters);
+document.querySelector('#showAll').addEventListener('click', () => {
+  filters.reset();
+  applyFilters();
+  filters.querySelector('input').focus();
+});
 toggle.addEventListener('change', () => {
   for (const record of records.values()) record.failed = false;
   reconcile();
@@ -159,6 +195,9 @@ async function loadCollection() {
     toggle.disabled = versions.length === 0;
     // A restored form value must never silently start several WebGL implementations.
     toggle.checked = false;
+    filters.hidden = !versions.length;
+    filters.reset();
+    applyFilters();
   } catch (error) {
     document.querySelector('#catalogError').hidden = false;
     console.error('Unable to load the train collection:', error);

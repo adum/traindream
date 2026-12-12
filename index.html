@@ -16,7 +16,27 @@
 <main>
 <section class="collection" aria-labelledby="collectionTitle">
 <div class="collection-toolbar"><h1 id="collectionTitle">Train journeys by model</h1><label class="live-control" for="liveToggle"><input id="liveToggle" type="checkbox" role="switch" aria-label="Live previews" disabled /><span class="switch-track" aria-hidden="true"><span></span></span><span>Live previews</span></label></div>
+<form id="filters" class="filters" aria-label="Filter journeys" autocomplete="off" hidden>
+  <div class="filter-group" role="group" aria-labelledby="sourceLabel">
+    <span id="sourceLabel" title="Availability of the model weights">Source</span>
+    <div class="choices">
+      <label><input type="radio" name="weights" value="all" checked /><span>All</span></label>
+      <label title="Open weights — publicly downloadable"><input type="radio" name="weights" value="open" /><span><img src="/gallery/open.svg" alt="" />Open</span></label>
+      <label title="Closed weights — no public download"><input type="radio" name="weights" value="closed" /><span><img src="/gallery/closed.svg" alt="" />Closed</span></label>
+    </div>
+  </div>
+  <div class="filter-group" role="group" aria-labelledby="originLabel">
+    <span id="originLabel" title="Country of the model developer">Origin</span>
+    <div class="choices">
+      <label><input type="radio" name="origin" value="all" checked /><span>All</span></label>
+      <label title="United States"><input type="radio" name="origin" value="us" /><span><img src="/gallery/us.svg" alt="" />USA</span></label>
+      <label title="China"><input type="radio" name="origin" value="cn" /><span><img src="/gallery/cn.svg" alt="" />China</span></label>
+    </div>
+  </div>
+  <output id="resultCount"></output>
+</form>
 <div id="gallery" class="gallery-grid" aria-busy="true"></div>
+<div id="noMatches" class="empty-state" hidden><h2>No journeys match these filters.</h2><button type="button" id="showAll" class="solid-button">Show all</button></div>
 <div id="catalogError" class="empty-state" role="alert" hidden><h2>The collection couldn’t load.</h2><button type="button" id="retryCatalog" class="solid-button">Try again</button></div>
 <div id="emptyState" class="empty-state" hidden><h2>No journeys yet.</h2></div>
 <noscript><p class="empty-state">Enable JavaScript to browse the collection. <a href="/versions/cinematic/">Open Cinematic Journey directly.</a></p></noscript>
