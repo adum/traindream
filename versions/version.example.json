@@ -1,6 +1,7 @@
 {
   "title": "My train journey",
   "model": "Exact model name",
+  "modelReleased": null,
   "description": "A short description of this implementation.",
   "entry": "index.html",
   "preview": "preview.jpg",

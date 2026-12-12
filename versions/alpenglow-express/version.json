@@ -1,6 +1,7 @@
 {
   "title": "Alpenglow Express",
   "model": "Gemini 4 Neon",
+  "modelReleased": "2026-11-18",
   "description": "An articulated crimson-and-brass express steams endlessly across golden alpine meadows, arched coastal viaducts, sandstone canyon arches, lantern-lit sakura valleys, and starlit aurora glaciers.",
   "entry": "index.html",
   "preview": "preview.jpg"

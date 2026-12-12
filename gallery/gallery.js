@@ -1,3 +1,8 @@
+import { renderModelCredit } from './model-credit.js';
+
+const releaseDate = new Intl.DateTimeFormat('en-US', {
+  month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+});
 const grid = document.querySelector('#gallery');
 const toggle = document.querySelector('#liveToggle');
 const status = document.querySelector('#liveStatus');
@@ -98,8 +103,15 @@ function addCard(version, index) {
   const titleLink = element('a', '', version.title);
   titleLink.href = link.href;
   title.append(titleLink);
-  titleRow.append(title, element('span', `card-model${version.model ? '' : ' unspecified'}`, version.model || 'Model not recorded'));
+  const credit = element('span', `card-model${version.model ? '' : ' unspecified'}`);
+  renderModelCredit(credit, version.model);
+  titleRow.append(title, credit);
   details.append(titleRow);
+  if (version.modelReleased) {
+    const date = element('time', 'model-release', 'Released ' + releaseDate.format(new Date(version.modelReleased)));
+    date.dateTime = version.modelReleased;
+    details.append(date);
+  }
   if (version.description) details.append(element('p', 'card-description', version.description));
   article.append(link, details);
   grid.append(article);

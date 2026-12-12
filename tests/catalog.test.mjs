@@ -41,6 +41,14 @@ test('discovers a dropped build, reads attribution and preview, and respects dis
   assert.equal(catalog.versions[0].entry, '/versions/first-model/index.html');
 }));
 
+test('sorts by model release newest first, ahead of undated journeys', () => usingFixture(async f => {
+  await f.add('undated', {order: 0});
+  await f.add('older', {modelReleased: '2025-12-31', order: 1});
+  await f.add('newer', {modelReleased: '2026-01-01', order: 2});
+  const { versions } = await readCatalog(f.root);
+  assert.deepEqual(versions.map(v => v.id), ['newer', 'older', 'undated']);
+}));
+
 test('works without metadata or a preview and never invents a model name', () => usingFixture(async f => {
   await f.add('new-journey');
   const { versions: [version] } = await readCatalog(f.root);
@@ -63,6 +71,7 @@ test('rejects missing entries, invalid metadata, missing previews, and unsafe as
     [{ entry: 'https://example.com/' }, /relative path/],
     [{ entry: 'missing.html' }, /missing HTML entry/],
     [{ preview: 'missing.jpg' }, /existing PNG/],
+    [{ modelReleased: '2026-02-30' }, /calendar date/],
     [[], /must contain an object/]
   ]) {
     await t.test(JSON.stringify(metadata), () => usingFixture(async f => {

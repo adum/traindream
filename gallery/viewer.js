@@ -1,3 +1,5 @@
+import { renderModelCredit } from './model-credit.js';
+
 const stage = document.querySelector('#viewerStage');
 const loading = document.querySelector('#viewerLoading');
 let frame;
@@ -10,7 +12,7 @@ try {
   if (!version) throw new Error('Journey not found');
   document.title = `${version.title}${version.model ? ` · ${version.model}` : ''} — Traindream`;
   document.querySelector('#viewerTitle').textContent = version.title;
-  document.querySelector('#viewerModel').textContent = version.model || 'Model not recorded';
+  renderModelCredit(document.querySelector('#viewerModel'), version.model);
   const standalone = document.querySelector('#standaloneLink');
   standalone.href = version.entry;
   standalone.hidden = false;

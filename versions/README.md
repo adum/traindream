@@ -17,7 +17,7 @@ The gallery discovers every immediate version folder. Folders starting with `_` 
 
 ## Name and attribution
 
-Copy `version.example.json` into the new folder as `version.json` and replace the example fields. Smaller `order` values appear first. If metadata is absent, the folder name becomes the title and the model is shown as unrecorded. Leave `model` as `null` when attribution is unknown.
+Copy `version.example.json` into the new folder as `version.json` and replace the example fields. Set `modelReleased` to the model's original public release date in `YYYY-MM-DD` format. The gallery shows the newest models first. Leave the field null when the date is unknown. Undated models follow dated ones, and smaller `order` values break date ties. If metadata is absent, the folder name becomes the title and the model is shown as unrecorded. Leave `model` as `null` when attribution is unknown.
 
 ## Images and live previews
 

@@ -61,6 +61,7 @@ async function generate() {
       'Use accessible sound button text or an aria-label containing sound, audio, or mute. Make its state observable.',
       'The published gallery embeds your static files in an opaque-origin iframe without CORS headers. Use classic scripts or bundle module dependencies into a classic script.',
       'Use exactly '+model+' as the model credit. The runner creates preview.jpg from your moving scene.',
+      'If you can verify this model’s original public release date, include it as modelReleased (YYYY-MM-DD) in version.json. Otherwise omit it.',
       'For feedback while building, run node test-ride.mjs as soon as your page and metadata exist. The test harness and screenshots are inside this workspace. It launches a real browser and prints test failures and frame timing. Inspect the images if supported, improve the ride, and rerun as needed.',
       'Finish once the check passes and the train and track are visible. The same independent check runs at handoff.',
       feedback

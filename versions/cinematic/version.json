@@ -1,6 +1,7 @@
 {
   "title": "Cinematic Journey",
   "model": "GPT-5.6 Sol",
+  "modelReleased": "2026-07-09",
   "description": "A mountain railway slips into the lights and rain of a neon city.",
   "entry": "index.html",
   "previewStart": 0,
