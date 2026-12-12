@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="description" content="Emberline Express — an endless golden-hour train journey through procedural landscapes." />
+<meta name="theme-color" content="#1d2b33" />
+<title>Emberline Express</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%231d2b33'/%3E%3Cpath d='M22 12h20v32H22zM17 50h30M24 44l-6 12m22-12 6 12' fill='none' stroke='%23e8622c' stroke-width='4'/%3E%3C/svg%3E" />
+<script>
+if (new URLSearchParams(location.search).get('preview') === '1') document.documentElement.classList.add('preview');
+</script>
+<style>
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1d2b33; }
+body { font-family: "Avenir Next", "Segoe UI", system-ui, -apple-system, sans-serif; color: #f4ead8; }
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.preview [data-gallery-ui] { display: none !important; }
+#ui { position: fixed; inset: 0; pointer-events: none; z-index: 2; }
+#soundToggle {
+  position: absolute; top: 18px; right: 18px; pointer-events: auto; cursor: pointer;
+  display: flex; align-items: center; gap: 8px;
+  padding: 10px 16px; border-radius: 999px; border: 1px solid rgba(244,234,216,0.35);
+  background: rgba(20,32,38,0.55); color: #f4ead8; font: 600 13px/1 inherit; letter-spacing: 0.4px;
+  backdrop-filter: blur(6px); transition: background 0.2s, border-color 0.2s;
+}
+#soundToggle:hover { background: rgba(32,50,58,0.75); border-color: rgba(232,98,44,0.8); }
+#soundToggle:focus-visible { outline: 2px solid #e8622c; outline-offset: 2px; }
+#soundToggle .dot { width: 8px; height: 8px; border-radius: 50%; background: #7d8a90; transition: background 0.2s; }
+#soundToggle[aria-pressed="true"] .dot { background: #e8622c; box-shadow: 0 0 8px #e8622c; }
+#hud {
+  position: absolute; left: 20px; bottom: 18px; display: flex; flex-direction: column; gap: 4px;
+  text-shadow: 0 1px 6px rgba(10,18,22,0.7);
+}
+#hud .title { font-size: 15px; font-weight: 700; letter-spacing: 2.5px; text-transform: uppercase; color: #f6d9b0; }
+#hud .row { display: flex; align-items: baseline; gap: 10px; font-size: 12px; letter-spacing: 0.6px; color: rgba(244,234,216,0.85); }
+#biomeName { font-weight: 600; color: #ffd9a8; transition: opacity 0.5s; }
+#biomeName.fade { opacity: 0; }
+#fallback {
+  position: fixed; inset: 0; display: none; place-items: center; text-align: center;
+  background: #1d2b33; color: #f4ead8; font-size: 15px; padding: 24px; z-index: 5;
+}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="3D train journey: a teal and cream express train crossing procedural landscapes at golden hour"></canvas>
+<div id="ui" data-gallery-ui>
+  <button id="soundToggle" type="button" aria-pressed="false"><span class="dot" aria-hidden="true"></span><span id="soundLabel">Sound off</span></button>
+  <div id="hud">
+    <div class="title">Emberline Express</div>
+    <div class="row"><span id="biomeName">Wildflower Meadow</span><span aria-hidden="true">·</span><span><span id="speedVal">97</span> km/h</span></div>
+  </div>
+</div>
+<div id="fallback"><p>This journey needs WebGL.<br />Please open it in a browser with hardware or software 3D support.</p></div>
+<script src="./assets/journey.js"></script>
+</body>
+</html>

@@ -1,0 +1,8 @@
+{
+  "title": "Emberline Express",
+  "model": "openrouter/qwen/qwen4-max",
+  "modelReleased": "2026-11-16",
+  "description": "A golden-hour chase behind a teal-and-cream express winding through wildflower meadows, pine forests, red canyons, snowfields and lavender highlands on an endless procedural railway.",
+  "entry": "index.html",
+  "preview": "preview.jpg"
+}

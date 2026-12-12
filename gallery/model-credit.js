@@ -1,6 +1,7 @@
 const families = new Map([
   ['gpt', 'openai'], ['claude', 'claude'], ['gemini', 'gemini'],
-  ['kimi', 'kimi'], ['muse', 'muse'], ['deepseek', 'deepseek']
+  ['kimi', 'kimi'], ['muse', 'muse'], ['deepseek', 'deepseek'],
+  ['qwen4', 'qwen']
 ]);
 
 export function renderModelCredit(node, model) {
