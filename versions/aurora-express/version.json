@@ -1,0 +1,8 @@
+{
+  "title": "Aurora Express",
+  "model": "anthropic/claude-opus-4-5-20251101",
+  "modelReleased": "2025-11-24",
+  "description": "A serene night train glides through procedural landscapes under shimmering aurora borealis, passing mountains, forests, and snow-covered valleys.",
+  "entry": "index.html",
+  "preview": "preview.jpg"
+}

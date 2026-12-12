@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aurora Express</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { overflow: hidden; background: #0a0a1a; }
+    canvas { display: block; }
+    #sound-btn {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      width: 50px;
+      height: 50px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.3);
+      background: rgba(0,0,0,0.5);
+      color: white;
+      font-size: 20px;
+      cursor: pointer;
+      z-index: 1000;
+      transition: all 0.3s ease;
+    }
+    #sound-btn:hover { background: rgba(255,255,255,0.2); }
+    #sound-btn:focus { outline: 2px solid #4fc3f7; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <button id="sound-btn" data-gallery-ui aria-label="Sound off" aria-pressed="false">🔇</button>
+  <script src="./three.min.js"></script>
+  <script>
+(function() {
+  'use strict';
+
+  const params = new URLSearchParams(window.location.search);
+  const isPreview = params.get('preview') === '1';
+
+  const soundBtn = document.getElementById('sound-btn');
+  if (isPreview) {
+    soundBtn.style.display = 'none';
+  }
+
+  // Seeded random for consistent procedural generation
+  function seededRandom(seed) {
+    const x = Math.sin(seed * 9999.9) * 10000;
+    return x - Math.floor(x);
+  }
+
+  // Scene setup
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x1a1a3a, 0.0025);
+
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 1500);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setClearColor(0x0d1529);
+  document.body.appendChild(renderer.domElement);
+
+  // Lighting
+  const ambient = new THREE.AmbientLight(0x6688bb, 0.8);
+  scene.add(ambient);
+
+  const moonLight = new THREE.DirectionalLight(0xccddff, 1.2);
+  moonLight.position.set(50, 100, 50);
+  scene.add(moonLight);
+
+  const fillLight = new THREE.DirectionalLight(0x8899aa, 0.5);
+  fillLight.position.set(-30, 50, -20);
+  scene.add(fillLight);
+
+  // Track configuration
+  const TRACK_SEGMENT_LENGTH = 10;
+  const VISIBLE_SEGMENTS_AHEAD = 80;
+  const VISIBLE_SEGMENTS_BEHIND = 20;
+  const TOTAL_VISIBLE_SEGMENTS = VISIBLE_SEGMENTS_AHEAD + VISIBLE_SEGMENTS_BEHIND;
+
+  // Materials (shared)
+  const railMat = new THREE.MeshStandardMaterial({ color: 0x888888, metalness: 0.9, roughness: 0.2 });
+  const tieMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.8 });
+  const tieGeom = new THREE.BoxGeometry(3, 0.15, 0.25);
+
+  // Track state
+  let trainWorldZ = 0;
+  let currentTrackStartSegment = 0;
+
+  // Generate track point at world Z position
+  function getTrackPointAt(worldZ) {
+    const t = worldZ * 0.01;
+    const seed1 = Math.floor(worldZ * 0.1);
+    const seed2 = Math.floor(worldZ * 0.05);
+
+    // Smooth curve using multiple frequencies - gentle curves
+    const curveX = Math.sin(t * 0.3) * 20 +
+                   Math.sin(t * 0.17 + 1.5) * 15 +
+                   Math.sin(t * 0.07 + 3.0) * 25;
+
+    // Keep track always above ground (minimum y = 1.5, with gentle rolling hills)
+    const curveY = 1.5 + Math.abs(Math.sin(t * 0.05)) * 2 + Math.abs(Math.cos(t * 0.08)) * 1.5;
+
+    return new THREE.Vector3(curveX, curveY, worldZ);
+  }
+
+  // Generate track tangent at world Z position
+  function getTrackTangentAt(worldZ) {
+    const p1 = getTrackPointAt(worldZ - 0.5);
+    const p2 = getTrackPointAt(worldZ + 0.5);
+    return p2.clone().sub(p1).normalize();
+  }
+
+  // Track mesh group
+  const trackGroup = new THREE.Group();
+  scene.add(trackGroup);
+
+  // Ties pool
+  const tiesPool = [];
+  const activeTies = [];
+  const TIE_SPACING = 1.5;
+
+  function getTie() {
+    if (tiesPool.length > 0) {
+      return tiesPool.pop();
+    }
+    return new THREE.Mesh(tieGeom, tieMat);
+  }
+
+  function returnTie(tie) {
+    trackGroup.remove(tie);
+    tiesPool.push(tie);
+  }
+
+  // Rail segments
+  let leftRailMesh = null;
+  let rightRailMesh = null;
+
+  function updateTrack() {
+    const trainSegment = Math.floor(trainWorldZ / TRACK_SEGMENT_LENGTH);
+    const startSegment = trainSegment - VISIBLE_SEGMENTS_BEHIND;
+    const endSegment = trainSegment + VISIBLE_SEGMENTS_AHEAD;
+
+    // Rebuild track curve
+    const trackPoints = [];
+    for (let seg = startSegment; seg <= endSegment; seg++) {
+      const z = seg * TRACK_SEGMENT_LENGTH;
+      trackPoints.push(getTrackPointAt(z));
+    }
+
+    if (trackPoints.length < 4) return;
+
+    const trackCurve = new THREE.CatmullRomCurve3(trackPoints);
+
+    // Create rail curves
+    function createRailPoints(offset) {
+      const points = [];
+      const steps = trackPoints.length * 4;
+      for (let i = 0; i < steps; i++) {
+        const t = i / (steps - 1);
+        const point = trackCurve.getPointAt(t);
+        const tangent = trackCurve.getTangentAt(t);
+        const up = new THREE.Vector3(0, 1, 0);
+        const right = new THREE.Vector3().crossVectors(up, tangent).normalize();
+        points.push(point.clone().add(right.multiplyScalar(offset)));
+      }
+      return new THREE.CatmullRomCurve3(points);
+    }
+
+    // Remove old rails
+    if (leftRailMesh) {
+      trackGroup.remove(leftRailMesh);
+      leftRailMesh.geometry.dispose();
+    }
+    if (rightRailMesh) {
+      trackGroup.remove(rightRailMesh);
+      rightRailMesh.geometry.dispose();
+    }
+
+    // Create new rails
+    const leftRailCurve = createRailPoints(0.7);
+    const rightRailCurve = createRailPoints(-0.7);
+
+    leftRailMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(leftRailCurve, trackPoints.length * 8, 0.08, 6, false),
+      railMat
+    );
+    rightRailMesh = new THREE.Mesh(
+      new THREE.TubeGeometry(rightRailCurve, trackPoints.length * 8, 0.08, 6, false),
+      railMat
+    );
+
+    trackGroup.add(leftRailMesh);
+    trackGroup.add(rightRailMesh);
+
+    // Update ties
+    const startZ = startSegment * TRACK_SEGMENT_LENGTH;
+    const endZ = endSegment * TRACK_SEGMENT_LENGTH;
+
+    // Return ties outside range
+    for (let i = activeTies.length - 1; i >= 0; i--) {
+      const tie = activeTies[i];
+      if (tie.position.z < startZ - 20 || tie.position.z > endZ + 20) {
+        returnTie(tie);
+        activeTies.splice(i, 1);
+      }
+    }
+
+    // Add new ties
+    const tieZSet = new Set(activeTies.map(t => Math.round(t.position.z / TIE_SPACING)));
+    for (let z = startZ; z <= endZ; z += TIE_SPACING) {
+      const roundedZ = Math.round(z / TIE_SPACING);
+      if (!tieZSet.has(roundedZ)) {
+        const point = getTrackPointAt(z);
+        const tangent = getTrackTangentAt(z);
+        const tie = getTie();
+        tie.position.copy(point);
+        tie.position.y -= 0.2;
+        tie.lookAt(point.clone().add(tangent));
+        tie.rotateY(Math.PI / 2);
+        trackGroup.add(tie);
+        activeTies.push(tie);
+      }
+    }
+
+    currentTrackStartSegment = startSegment;
+  }
+
+  // Train
+  const trainGroup = new THREE.Group();
+
+  const locoMat = new THREE.MeshStandardMaterial({ color: 0xcc3333, metalness: 0.4, roughness: 0.5 });
+  const locoBody = new THREE.Mesh(new THREE.BoxGeometry(2, 2.5, 6), locoMat);
+  locoBody.position.y = 1.5;
+  trainGroup.add(locoBody);
+
+  const cabinMat = new THREE.MeshStandardMaterial({ color: 0x992222, metalness: 0.3, roughness: 0.6 });
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.5, 2), cabinMat);
+  cabin.position.set(0, 3.2, -1);
+  trainGroup.add(cabin);
+
+  const roofMat = new THREE.MeshStandardMaterial({ color: 0x444444 });
+  const roof = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.3, 2.2), roofMat);
+  roof.position.set(0, 4.0, -1);
+  trainGroup.add(roof);
+
+  const windowMat = new THREE.MeshBasicMaterial({ color: 0xffee88 });
+  const windowGeom = new THREE.PlaneGeometry(0.4, 0.3);
+  [-0.6, 0, 0.6].forEach(zOff => {
+    [0.91, -0.91].forEach(xOff => {
+      const win = new THREE.Mesh(windowGeom, windowMat);
+      win.position.set(xOff, 3.2, -1 + zOff);
+      win.rotation.y = xOff > 0 ? Math.PI / 2 : -Math.PI / 2;
+      trainGroup.add(win);
+    });
+  });
+
+  const headlight = new THREE.PointLight(0xffffaa, 1, 50);
+  headlight.position.set(0, 2, 3.5);
+  trainGroup.add(headlight);
+
+  const headlightMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(0.3, 16),
+    new THREE.MeshBasicMaterial({ color: 0xffffcc })
+  );
+  headlightMesh.position.set(0, 2, 3.01);
+  trainGroup.add(headlightMesh);
+
+  const wheelMat = new THREE.MeshStandardMaterial({ color: 0x222222, metalness: 0.9 });
+  const wheelGeom = new THREE.CylinderGeometry(0.5, 0.5, 0.2, 16);
+  [-1.5, 1.5].forEach(zOff => {
+    [-1.1, 1.1].forEach(xOff => {
+      const wheel = new THREE.Mesh(wheelGeom, wheelMat);
+      wheel.rotation.z = Math.PI / 2;
+      wheel.position.set(xOff, 0.5, zOff);
+      trainGroup.add(wheel);
+    });
+  });
+
+  scene.add(trainGroup);
+
+  // Ground - follows train
+  const groundGeom = new THREE.PlaneGeometry(600, 2500, 1, 1);
+  const groundMat = new THREE.MeshStandardMaterial({ color: 0x3a4a5a, roughness: 0.8 });
+  const ground = new THREE.Mesh(groundGeom, groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.5;
+  scene.add(ground);
+
+  // Scenery chunk system
+  const CHUNK_SIZE = 100;
+  const VISIBLE_CHUNKS_AHEAD = 8;
+  const VISIBLE_CHUNKS_BEHIND = 2;
+  const activeChunks = new Map();
+
+  // Object pools
+  const mountainPool = [];
+  const treePool = [];
+  const snowPatchPool = [];
+
+  function createMountain() {
+    const mountain = new THREE.Group();
+    mountain.userData.type = 'mountain';
+    return mountain;
+  }
+
+  function setupMountain(mountain, x, z, scale) {
+    // Clear previous children
+    while (mountain.children.length > 0) {
+      mountain.remove(mountain.children[0]);
+    }
+
+    const height = scale * (1 + seededRandom(x * z) * 0.5);
+    const geom = new THREE.ConeGeometry(scale * 0.8, height, 6);
+    const hue = 0.6;
+    const saturation = 0.15;
+    const lightness = 0.25 + seededRandom(x + z) * 0.15;
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color().setHSL(hue, saturation, lightness),
+      flatShading: true
+    });
+    const cone = new THREE.Mesh(geom, mat);
+    cone.position.y = height / 2;
+    mountain.add(cone);
+
+    // Snow cap
+    const snowGeom = new THREE.ConeGeometry(scale * 0.35, height * 0.35, 6);
+    const snowMat = new THREE.MeshStandardMaterial({ color: 0xffffff });
+    const snow = new THREE.Mesh(snowGeom, snowMat);
+    snow.position.y = height / 2 + height * 0.38;
+    mountain.add(snow);
+
+    mountain.position.set(x, -0.5, z);
+    mountain.userData.scale = scale;
+    mountain.userData.height = height;
+
+    return mountain;
+  }
+
+  function getMountain() {
+    if (mountainPool.length > 0) return mountainPool.pop();
+    return createMountain();
+  }
+
+  function returnMountain(m) {
+    scene.remove(m);
+    mountainPool.push(m);
+  }
+
+  function createTree() {
+    const tree = new THREE.Group();
+    tree.userData.type = 'tree';
+
+    const trunkGeom = new THREE.CylinderGeometry(0.1, 0.15, 1, 6);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5d4030 });
+    const trunk = new THREE.Mesh(trunkGeom, trunkMat);
+    trunk.position.y = 0.5;
+    tree.add(trunk);
+
+    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x2d5a3d, flatShading: true });
+    const snowTipMat = new THREE.MeshStandardMaterial({ color: 0xddeeff });
+
+    [0, 0.6, 1.1].forEach((yOffset, i) => {
+      const size = 1.0 - i * 0.25;
+      const foliageGeom = new THREE.ConeGeometry(size, 1.2 - i * 0.2, 6);
+      const foliage = new THREE.Mesh(foliageGeom, foliageMat);
+      foliage.position.y = 1.2 + yOffset;
+      tree.add(foliage);
+    });
+
+    const snowTop = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.4, 6), snowTipMat);
+    snowTop.position.y = 2.8;
+    tree.add(snowTop);
+
+    return tree;
+  }
+
+  function getTree() {
+    if (treePool.length > 0) return treePool.pop();
+    return createTree();
+  }
+
+  function returnTree(t) {
+    scene.remove(t);
+    treePool.push(t);
+  }
+
+  function createSnowPatch() {
+    const radius = 5 + seededRandom(Date.now()) * 10;
+    const geom = new THREE.CircleGeometry(radius, 8);
+    const mat = new THREE.MeshStandardMaterial({ color: 0xddeeff, roughness: 0.9 });
+    const patch = new THREE.Mesh(geom, mat);
+    patch.rotation.x = -Math.PI / 2;
+    patch.userData.type = 'snowpatch';
+    return patch;
+  }
+
+  function getSnowPatch() {
+    if (snowPatchPool.length > 0) return snowPatchPool.pop();
+    return createSnowPatch();
+  }
+
+  function returnSnowPatch(p) {
+    scene.remove(p);
+    snowPatchPool.push(p);
+  }
+
+  function generateChunk(chunkIndex) {
+    const chunkZ = chunkIndex * CHUNK_SIZE;
+    const objects = [];
+    const seed = chunkIndex * 12345;
+
+    // Get track positions in this chunk for avoidance
+    const trackPoints = [];
+    for (let z = chunkZ; z < chunkZ + CHUNK_SIZE; z += 10) {
+      trackPoints.push(getTrackPointAt(z));
+    }
+
+    function isClearOfTrack(x, z, minDistance) {
+      for (const tp of trackPoints) {
+        const dz = Math.abs(tp.z - z);
+        if (dz < 50) {
+          const dx = Math.abs(tp.x - x);
+          if (dx < minDistance) return false;
+        }
+      }
+      return true;
+    }
+
+    // Mountains - far from track (minimum 80 units), keeping view clear
+    const mountainCount = 3 + Math.floor(seededRandom(seed) * 3);
+    for (let i = 0; i < mountainCount; i++) {
+      const side = seededRandom(seed + i * 7) > 0.5 ? 1 : -1;
+      // Place mountains 80-200 units from center, far from track
+      const baseDistance = 80 + seededRandom(seed + i * 11) * 120;
+      const x = side * baseDistance;
+      const z = chunkZ + seededRandom(seed + i * 13) * CHUNK_SIZE;
+
+      // Scale based on distance - further mountains can be taller
+      const distanceFactor = Math.abs(x) / 100;
+      const scale = 15 + seededRandom(seed + i * 17) * 20 * distanceFactor;
+
+      if (isClearOfTrack(x, z, 70)) {
+        const mountain = getMountain();
+        setupMountain(mountain, x, z, scale);
+        scene.add(mountain);
+        objects.push(mountain);
+      }
+    }
+
+    // Trees - closer but still clear of track (minimum 12 units)
+    const treeCount = 15 + Math.floor(seededRandom(seed + 100) * 15);
+    for (let i = 0; i < treeCount; i++) {
+      const side = seededRandom(seed + 200 + i * 7) > 0.5 ? 1 : -1;
+      const x = side * (12 + seededRandom(seed + 200 + i * 11) * 50);
+      const z = chunkZ + seededRandom(seed + 200 + i * 13) * CHUNK_SIZE;
+
+      if (isClearOfTrack(x, z, 10)) {
+        const tree = getTree();
+        tree.position.set(x, -0.5, z);
+        tree.scale.setScalar(0.8 + seededRandom(seed + 200 + i * 17) * 0.5);
+        scene.add(tree);
+        objects.push(tree);
+      }
+    }
+
+    // Snow patches
+    const patchCount = 3 + Math.floor(seededRandom(seed + 300) * 4);
+    for (let i = 0; i < patchCount; i++) {
+      const x = (seededRandom(seed + 400 + i * 7) - 0.5) * 150;
+      const z = chunkZ + seededRandom(seed + 400 + i * 11) * CHUNK_SIZE;
+
+      const patch = getSnowPatch();
+      patch.position.set(x, -0.45, z);
+      scene.add(patch);
+      objects.push(patch);
+    }
+
+    return objects;
+  }
+
+  function updateChunks() {
+    const currentChunk = Math.floor(trainWorldZ / CHUNK_SIZE);
+    const minChunk = currentChunk - VISIBLE_CHUNKS_BEHIND;
+    const maxChunk = currentChunk + VISIBLE_CHUNKS_AHEAD;
+
+    // Remove old chunks
+    for (const [idx, objects] of activeChunks.entries()) {
+      if (idx < minChunk || idx > maxChunk) {
+        for (const obj of objects) {
+          if (obj.userData.type === 'mountain') returnMountain(obj);
+          else if (obj.userData.type === 'tree') returnTree(obj);
+          else if (obj.userData.type === 'snowpatch') returnSnowPatch(obj);
+        }
+        activeChunks.delete(idx);
+      }
+    }
+
+    // Generate new chunks
+    for (let i = minChunk; i <= maxChunk; i++) {
+      if (!activeChunks.has(i)) {
+        activeChunks.set(i, generateChunk(i));
+      }
+    }
+  }
+
+  // Stars - follow camera
+  const starGeom = new THREE.BufferGeometry();
+  const starCount = 2000;
+  const starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount * 3; i += 3) {
+    starPos[i] = (Math.random() - 0.5) * 600;
+    starPos[i + 1] = 60 + Math.random() * 120;
+    starPos[i + 2] = (Math.random() - 0.5) * 800;
+  }
+  starGeom.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 0.5 });
+  const stars = new THREE.Points(starGeom, starMat);
+  scene.add(stars);
+
+  // Aurora Borealis
+  const auroraGeom = new THREE.PlaneGeometry(300, 60, 60, 12);
+  const auroraMat = new THREE.ShaderMaterial({
+    transparent: true,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+    uniforms: {
+      time: { value: 0 }
+    },
+    vertexShader: `
+      varying vec2 vUv;
+      uniform float time;
+      void main() {
+        vUv = uv;
+        vec3 pos = position;
+        pos.y += sin(pos.x * 0.05 + time) * 5.0;
+        pos.z += cos(pos.x * 0.03 + time * 0.5) * 3.0;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pos, 1.0);
+      }
+    `,
+    fragmentShader: `
+      varying vec2 vUv;
+      uniform float time;
+      void main() {
+        float wave = sin(vUv.x * 10.0 + time * 2.0) * 0.5 + 0.5;
+        vec3 green = vec3(0.2, 0.9, 0.4);
+        vec3 purple = vec3(0.5, 0.2, 0.8);
+        vec3 cyan = vec3(0.2, 0.8, 0.9);
+        vec3 color = mix(green, purple, wave);
+        color = mix(color, cyan, sin(vUv.x * 5.0 + time * 0.5) * 0.3 + 0.3);
+        float alpha = (1.0 - vUv.y) * 0.5 * (0.5 + 0.5 * sin(vUv.x * 5.0 + time));
+        gl_FragColor = vec4(color, alpha);
+      }
+    `
+  });
+  const aurora = new THREE.Mesh(auroraGeom, auroraMat);
+  aurora.position.set(0, 100, 200);
+  scene.add(aurora);
+
+  // Audio
+  let audioCtx = null;
+  let soundEnabled = false;
+  let gainNode = null;
+  let noiseNode = null;
+
+  function createAudio() {
+    if (audioCtx) return;
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    gainNode = audioCtx.createGain();
+    gainNode.gain.value = 0;
+    gainNode.connect(audioCtx.destination);
+
+    const bufferSize = 2 * audioCtx.sampleRate;
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    noiseNode = audioCtx.createBufferSource();
+    noiseNode.buffer = buffer;
+    noiseNode.loop = true;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 200;
+
+    noiseNode.connect(filter);
+    filter.connect(gainNode);
+    noiseNode.start();
+  }
+
+  function toggleSound() {
+    if (!audioCtx) createAudio();
+    soundEnabled = !soundEnabled;
+    if (gainNode) {
+      gainNode.gain.setTargetAtTime(soundEnabled ? 0.3 : 0, audioCtx.currentTime, 0.1);
+    }
+    soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
+    soundBtn.setAttribute('aria-label', soundEnabled ? 'Sound on' : 'Sound off');
+    soundBtn.setAttribute('aria-pressed', soundEnabled ? 'true' : 'false');
+  }
+
+  soundBtn.addEventListener('click', toggleSound);
+
+  // Animation state
+  const trainSpeed = 20; // Units per second
+  let lastTime = 0;
+  let isHidden = false;
+  let lastTrackUpdate = 0;
+  let lastChunkUpdate = 0;
+
+  document.addEventListener('visibilitychange', () => {
+    isHidden = document.hidden;
+    if (isHidden && gainNode && audioCtx) {
+      gainNode.gain.setTargetAtTime(0, audioCtx.currentTime, 0.1);
+    } else if (!isHidden && soundEnabled && gainNode && audioCtx) {
+      gainNode.gain.setTargetAtTime(0.3, audioCtx.currentTime, 0.1);
+    }
+  });
+
+  // Initial setup
+  updateTrack();
+  updateChunks();
+
+  function animate(currentTime) {
+    requestAnimationFrame(animate);
+
+    if (isHidden) return;
+
+    if (lastTime === 0) {
+      lastTime = currentTime;
+    }
+
+    const deltaSeconds = Math.min((currentTime - lastTime) / 1000, 0.1);
+    lastTime = currentTime;
+
+    // Move train continuously
+    trainWorldZ += trainSpeed * deltaSeconds;
+
+    // Update track periodically (every 50 units traveled)
+    if (trainWorldZ - lastTrackUpdate > 50) {
+      updateTrack();
+      lastTrackUpdate = trainWorldZ;
+    }
+
+    // Update chunks periodically (every 25 units traveled)
+    if (trainWorldZ - lastChunkUpdate > 25) {
+      updateChunks();
+      lastChunkUpdate = trainWorldZ;
+    }
+
+    // Position train
+    const trainPos = getTrackPointAt(trainWorldZ);
+    const trainTangent = getTrackTangentAt(trainWorldZ);
+
+    trainGroup.position.copy(trainPos);
+    trainGroup.lookAt(trainPos.clone().add(trainTangent));
+
+    // Camera follows train from above and behind - higher up for better view
+    const cameraOffset = new THREE.Vector3(0, 18, -30);
+    cameraOffset.applyQuaternion(trainGroup.quaternion);
+    camera.position.copy(trainPos).add(cameraOffset);
+
+    // Look ahead and slightly up to show aurora and sky
+    const lookTarget = trainPos.clone().add(trainTangent.clone().multiplyScalar(40));
+    lookTarget.y += 8;
+    camera.lookAt(lookTarget);
+
+    // Update aurora position and animation
+    auroraMat.uniforms.time.value = currentTime * 0.001;
+    aurora.position.x = trainPos.x;
+    aurora.position.z = trainPos.z + 150;
+
+    // Move stars with camera
+    stars.position.x = trainPos.x;
+    stars.position.z = trainPos.z;
+
+    // Move ground with train
+    ground.position.x = trainPos.x;
+    ground.position.z = trainPos.z;
+
+    renderer.render(scene, camera);
+  }
+
+  // Handle resize
+  function onResize() {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+  window.addEventListener('resize', onResize);
+
+  // Start
+  animate(performance.now());
+})();
+  </script>
+</body>
+</html>
