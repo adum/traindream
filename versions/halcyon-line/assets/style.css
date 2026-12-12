@@ -1,0 +1,162 @@
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0d1b26;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#scene-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+}
+
+html.is-preview,
+html.is-preview body,
+html.is-preview #scene-canvas {
+  pointer-events: none;
+}
+
+html.is-preview [data-gallery-ui] {
+  display: none !important;
+}
+
+.hud-caption {
+  position: fixed;
+  left: 22px;
+  bottom: 20px;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  pointer-events: none;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(12, 22, 32, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 248, 232, 0.14);
+  color: #f7f1e3;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.45);
+  transition: opacity 0.35s ease;
+}
+
+.hud-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(242, 206, 138, 0.92);
+}
+
+.hud-biome {
+  font-size: 14px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: #fffaf0;
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.hud-biome.is-changing {
+  opacity: 0.3;
+  transform: translateY(2px);
+}
+
+.sound-btn {
+  position: fixed;
+  right: 22px;
+  bottom: 20px;
+  z-index: 20;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  height: 42px;
+  padding: 0 16px 0 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 246, 224, 0.24);
+  background: rgba(14, 26, 38, 0.66);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  color: #f6efe0;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease, box-shadow 0.2s ease;
+}
+
+.sound-btn:hover {
+  background: rgba(22, 40, 56, 0.82);
+  border-color: rgba(245, 205, 130, 0.52);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+.sound-btn:active {
+  transform: scale(0.97);
+}
+
+.sound-btn:focus-visible {
+  outline: 2px solid #f0be67;
+  outline-offset: 2px;
+}
+
+.sound-btn[aria-pressed="true"] {
+  background: rgba(26, 56, 68, 0.84);
+  border-color: rgba(240, 190, 103, 0.65);
+  color: #ffe8ba;
+}
+
+.sound-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sound-btn .wave {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.sound-btn .mute-slash {
+  opacity: 0.85;
+  transition: opacity 0.2s ease;
+}
+
+.sound-btn[aria-pressed="true"] .wave {
+  opacity: 1;
+}
+
+.sound-btn[aria-pressed="true"] .mute-slash {
+  opacity: 0;
+}
+
+@media (max-width: 520px) {
+  .hud-caption {
+    left: 12px;
+    bottom: 12px;
+    padding: 8px 11px;
+  }
+  .hud-biome {
+    font-size: 12.5px;
+  }
+  .sound-btn {
+    right: 12px;
+    bottom: 12px;
+    height: 38px;
+    padding: 0 13px 0 11px;
+    font-size: 12px;
+  }
+}
