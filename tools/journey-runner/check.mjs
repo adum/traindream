@@ -97,7 +97,7 @@ export async function check(lab, slug, model) {
     await readCatalog(lab);
     await page.goto(url);
     const card=page.locator('[data-version="'+slug+'"]');
-    await card.locator('img').evaluate(img=>img.decode());
+    await card.locator('.cover-image').evaluate(img=>img.decode());
     await page.getByRole('switch',{name:'Live previews'}).check();
     const live=card.locator('iframe.is-ready');
     await live.waitFor({state:'visible'});
