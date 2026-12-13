@@ -21,6 +21,7 @@
 }
 .section-links a:hover, .section-links a[aria-current] { color: var(--accent); }
 .section-links a[aria-current] { border-color: currentColor; }
+.section-links .repo-link { gap: 5px; }
 #showPrompt { margin-left: auto; font-size: .875rem; }
 .experiment-intro { margin: -12px 0 26px; color: #aab9c1; line-height: 1.55; }
 .experiment-details { margin-top: 14px; font-size: .875rem; line-height: 1.55; overflow-wrap: anywhere; }
