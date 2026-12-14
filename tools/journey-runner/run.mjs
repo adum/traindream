@@ -140,10 +140,15 @@ if (['--connect-openrouter', '--connect-anthropic', '--connect-openai'].includes
   if (login.error) throw login.error;
   process.exitCode = login.status ?? 1;
 } else if(option==='--check') {
-  if(!slugPattern.test(argument || '')) throw Error('Provide an existing gallery slug.');
+  const target = (argument || '').replaceAll('\\', '/').replace(/\/$/, '');
+  const slug = target.replace(/^(versions|experiments)\//, '');
+  if (!slugPattern.test(slug)) throw Error('Provide a journey slug or experiments/<slug>.');
+  const collection = target.startsWith('experiments/') ||
+    (target === slug && !(await readdir(path.join(root, 'versions'))).includes(slug))
+    ? 'experiments' : 'versions';
   const lab=await makeLab();
   console.log('Browser reports and screenshots:',lab);
-  const folder=path.join(lab,'versions',argument);
-  await cp(path.join(root,'versions',argument),folder,{recursive:true});
-  console.log(await check(lab,argument));
+  const folder = path.join(lab, collection, slug);
+  await cp(path.join(root, collection, slug), folder, {recursive:true});
+  console.log(await check(lab, collection === 'experiments' ? 'experiments/' + slug : slug));
 } else { await generate(); }

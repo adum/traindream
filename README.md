@@ -37,6 +37,8 @@ Give the next agent the [standalone train journey prompt](TRAIN_JOURNEY_PROMPT.m
 
 Put its static webpage and assets in `versions/<model-name>/`. Include an `index.html`, a `preview.jpg` (ideally square), and a `version.json` describing the model. See [the adding guide](versions/README.md) and [metadata example](versions/version.example.json).
 
+For alternate prompts, repeat runs, and other variations, drop the same files in [`experiments/<run-name>/`](experiments/README.md). The folder automatically selects the Experiments gallery. You can include a note, the prompt, and the approach in `version.json`.
+
 Each folder is preserved independently. Folders beginning with an underscore are excluded from the gallery and the production build.
 
 ## Preview behavior
@@ -54,7 +56,7 @@ npm test
 npm run build
 ```
 
-The build validates the catalog, includes all version folders, and emits `dist/client` plus a Sites-compatible Worker in `dist/server`. `.openai/hosting.json` identifies the existing Traindream Site. Publish this build through Sites to update the online gallery. A local folder addition appears online after the next build and deployment.
+The build validates the catalog, includes both galleries, and emits `dist/client` plus a Sites-compatible Worker in `dist/server`. `.openai/hosting.json` identifies the existing Traindream Site. Publish this build through Sites to update the online gallery. A local folder addition appears online after the next build and deployment.
 
 `dist/client` also works on a static host at the domain root. Set `Access-Control-Allow-Origin: *` on its static assets so modules can load inside sandboxed previews. All rendering dependencies for the included versions are bundled locally.
 

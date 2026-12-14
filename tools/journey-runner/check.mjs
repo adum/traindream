@@ -23,6 +23,7 @@ export async function makeLab(parent = tmpdir()) {
   const lab = await mkdtemp(path.join(parent, 'traindream-lab-'));
   await copyGallery(lab);
   await mkdir(path.join(lab,'versions'));
+  await mkdir(path.join(lab,'experiments'));
   const vendor=path.join(root,'node_modules','three');
   if(existsSync(vendor)) {
     await mkdir(path.join(lab,'node_modules'));
@@ -133,7 +134,8 @@ export async function check(lab, slug, model, authoring = {}) {
 
 async function checkRide(lab, report) {
   const { slug, checks } = report;
-  const folder = path.join(lab, 'versions', slug);
+  const relative = slug.startsWith('experiments/') ? slug : 'versions/' + slug;
+  const folder = path.join(lab, relative);
   const json = await readFile(path.join(folder, 'version.json'), 'utf8');
   const meta = JSON.parse(json.replace(/^\uFEFF/, ''));
   report.title = meta.title;
@@ -149,7 +151,7 @@ async function checkRide(lab, report) {
     page.setDefaultTimeout(15000);
     collectErrors(page, report.browserErrors);
     await page.addInitScript(installAudioMeter);
-    await page.goto(url + '/versions/' + slug + '/index.html?preview=1');
+    await page.goto(url + '/' + relative + '/index.html?preview=1');
     await page.waitForTimeout(1500);
     const before = await page.screenshot({path: path.join(lab, 'frame-before.png')});
     await page.waitForTimeout(1000);
@@ -161,8 +163,10 @@ async function checkRide(lab, report) {
     await page.screenshot({path: path.join(folder, 'preview.jpg'), type: 'jpeg', quality: 90});
     meta.preview = 'preview.jpg';
     await writeFile(path.join(folder, 'version.json'), JSON.stringify(meta, null, 2) + '\n');
-    await readCatalog(lab);
-    await page.goto(meta.experiment ? url + '/experiments/' : url);
+    const { versions } = await readCatalog(lab);
+    const entry = versions.find(version => version.id === slug);
+    assert.ok(entry, 'Journey missing from catalog');
+    await page.goto(entry.experiment ? url + '/experiments/' : url);
     const card = page.locator('[data-version="' + slug + '"]');
     await card.locator('.cover-image').evaluate(img => img.decode());
     checks.push('gallery image');

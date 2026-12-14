@@ -44,7 +44,9 @@ async function copyStatic(source,target) {
     }
   }
 }
-for (const version of catalog.versions) await copyStatic(path.join(root,'versions',version.id),path.join(client,'versions',version.id));
+for (const { folderPath } of catalog.versions) {
+  await copyStatic(path.join(root, folderPath), path.join(client, folderPath));
+}
 const worker = `export default {
   async fetch(request, env) {
     const url = new URL(request.url);

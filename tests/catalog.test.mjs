@@ -13,8 +13,8 @@ async function fixture() {
     if (path.dirname(resolved) !== path.resolve(tmpdir()) || !path.basename(resolved).startsWith('traindream-catalog-')) throw new Error('Invalid test cleanup path');
     await rm(resolved, { recursive: true, force: true });
   };
-  return { root, dispose, async add(name, metadata, files = ['index.html']) {
-    const folder = path.join(root, 'versions', name);
+  return { root, dispose, async add(name, metadata, files = ['index.html'], collection = 'versions') {
+    const folder = path.join(root, collection, name);
     await mkdir(folder, { recursive: true });
     for (const file of files) {
       const destination = path.join(folder, file);
@@ -55,6 +55,38 @@ test('keeps experiments distinct from standard runs with the same credit', () =>
   assert.equal(experiments[0].approach, 'Fresh session');
   assert.equal(experiments[1].prompt, '');
   assert.equal(experiments[1].approach, 'Changed tools');
+}));
+
+test('discovers experiments by folder and separates matching slugs and assets', () => usingFixture(async f => {
+  await f.add('night-train', {model: 'Model A'});
+  await f.add('night-train', {
+    model: 'Model A', experimentNote: 'Second run', prompt: 'Night train', approach: 'Fresh session',
+    entry: 'build/index.html', preview: 'shots/night train.jpg'
+  }, ['build/index.html', 'shots/night train.jpg'], 'experiments');
+  await f.add('_draft', undefined, [], 'experiments');
+  await f.add('.hidden', undefined, [], 'experiments');
+  const { versions } = await readCatalog(f.root);
+  assert.equal(versions.length, 2);
+  const original = versions.find(v => !v.experiment);
+  const repeat = versions.find(v => v.experiment);
+  assert.equal(original.id, 'night-train');
+  assert.equal(original.folderPath, 'versions/night-train');
+  assert.equal(repeat.id, 'experiments/night-train');
+  assert.equal(repeat.folderPath, 'experiments/night-train');
+  assert.equal(repeat.entry, '/experiments/night-train/build/index.html');
+  assert.equal(repeat.preview, '/experiments/night-train/shots/night%20train.jpg');
+  assert.equal(repeat.experimentNote, 'Second run');
+  assert.equal(repeat.prompt, 'Night train');
+  assert.equal(repeat.approach, 'Fresh session');
+}));
+
+test('the experiments folder works with missing metadata or a copied false flag', () => usingFixture(async f => {
+  await f.add('plain', undefined, ['index.html', 'preview.jpg'], 'experiments');
+  await f.add('copy', {experiment: false}, ['index.html'], 'experiments');
+  const { versions } = await readCatalog(f.root);
+  assert.equal(versions.length, 2);
+  assert.ok(versions.every(v => v.experiment));
+  assert.equal(versions.find(v => v.title === 'Plain').preview, '/experiments/plain/preview.jpg');
 }));
 
 test('experiments use the shared gallery with a dedicated heading and title', async () => {

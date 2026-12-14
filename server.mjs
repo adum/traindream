@@ -48,7 +48,7 @@ const server = createServer(async (request, response) => {
     await stat(resolved);
     const extension = path.extname(resolved).toLowerCase();
     response.writeHead(200,{...headers,'Content-Type':mimeTypes.get(extension)||'application/octet-stream'});
-    if (pathname.startsWith('/versions/') && extension === '.html') {
+    if (/^\/(versions|experiments)\//.test(pathname) && extension === '.html') {
       response.end(prepareVersionHtml(await readFile(resolved,'utf8')));
     } else createReadStream(resolved).on('error', () => response.destroy()).pipe(response);
   } catch (error) {

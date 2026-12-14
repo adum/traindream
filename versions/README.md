@@ -21,22 +21,7 @@ Copy `version.example.json` into the new folder as `version.json` and replace th
 
 ## Experiments
 
-Use a separate folder under `versions/` for each run. Set `"experiment": true` in its `version.json` to show the run exclusively in [Experiments](/experiments/). Omit the field or set it to false for the main gallery.
-
-For example, add these fields alongside the journey's usual metadata.
-
-```json
-{
-  "experiment": true,
-  "experimentNote": "Second run with the same night train prompt and model.",
-  "prompt": "Build an endless railway through a city at night.",
-  "approach": "Started a fresh session with the same settings. The model had no access to the first run."
-}
-```
-
-The three text fields are optional and public. Use `experimentNote` for the short **What changed** summary (up to 300 characters). Use `prompt` for the exact instructions (up to 20,000 characters) and `approach` for details such as tools, settings, or iteration steps (up to 5,000 characters). Each supplied detail expands separately. Omit fields that do not apply.
-
-Run `npm run journey -- --check <slug>` to test the entry in its own gallery.
+Put repeat runs and variations in [`experiments/`](../experiments/README.md). Older entries under `versions/` with `"experiment": true` still appear in Experiments and keep their original links.
 
 ## Images and live previews
 
