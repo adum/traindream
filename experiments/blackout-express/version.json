@@ -1,0 +1,10 @@
+{
+  "title": "Blackout Express",
+  "model": "gpt-6.3-astra",
+  "modelReleased": "2026-12-11",
+  "experimentNote": "A copy of Sunbell Express reimagined as a cyberpunk comic, with heavy ink outlines and halftone shading across the train and all nine districts.",
+  "prompt": "Start with Sunbelt Express. make a copy into a new folder. I want to convert this into a dark dystopian version where everything's drawn in comic style, starting from the train and including the worlds. think thick ink art plus sci fi cyberpunk aesthetic, while still having lots of interesting biomes",
+  "description": "A renegade courier train slips through nine districts, from the flooded neon city and abandoned machine graveyard to a drowned reef and a gate above the clouds. Tap the train to send out its drones.",
+  "entry": "index.html",
+  "preview": "preview.jpg"
+}

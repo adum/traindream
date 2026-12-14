@@ -1,0 +1,22 @@
+{
+  "name": "blackout-express",
+  "version": "1.0.0",
+  "description": "A continuous inked rail journey through nine occupied districts",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node tools/check.mjs",
+    "frames": "node tools/frames.mjs",
+    "proofs": "node tools/proofs.mjs",
+    "tour": "node tools/tour.mjs",
+    "test:clearance": "node tools/clearance.mjs 0 2400 1 0,1,2,3",
+    "test:endurance": "node tools/endurance.mjs"
+  },
+  "license": "ISC",
+  "devDependencies": {
+    "esbuild": "^0.27.3",
+    "playwright": "^1.66.0",
+    "three": "^0.175.0",
+    "mp4-muxer": "^5.2.2"
+  },
+  "private": true
+}
