@@ -1,0 +1,9 @@
+{
+  "title": "Sunbell Express",
+  "model": "gpt-6.3-astra",
+  "modelReleased": "2026-12-11",
+  "experimentNote": "After the first build, I made a few manual tweaks and suggested further changes.",
+  "description": "A waving cat conducts a winged mail train past sky whales and lantern festivals, through a glowing reef and on to the clockwork castles above the clouds.",
+  "entry": "index.html",
+  "preview": "preview.jpg"
+}
