@@ -1,0 +1,9 @@
+{
+  "title": "Starfall Express",
+  "model": "gpt-6.3-astra",
+  "modelReleased": "2026-12-11",
+  "experimentNote": "A series of follow-up prompts added new biomes and features. The finished ride lets you jump between 20 worlds.",
+  "description": "A scarlet train rockets between twenty worlds, from the seas of Bellamar and the magnetic spires of Lodestar Dunes to the floating villages of Thunderbell Isles, where lightning rings the bells.",
+  "entry": "index.html",
+  "preview": "preview.jpg"
+}
