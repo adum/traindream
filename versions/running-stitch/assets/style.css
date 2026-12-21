@@ -1,0 +1,28 @@
+html, body { margin: 0; height: 100%; overflow: hidden; background: #dcd3bf; }
+body { position: relative; font: 16px/1.45 Georgia, "Times New Roman", serif; color: #3b2a20; -webkit-tap-highlight-color: transparent; }
+
+#ride { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .7s ease-out; }
+.ready #ride { opacity: 1; }
+.preview #ride { transition: none; }
+
+#ui { position: absolute; inset: 0; pointer-events: none; }
+#ui[hidden], .preview #ui { display: none; }
+#ui canvas { display: block; filter: drop-shadow(0 2px 2px rgba(25, 12, 5, .45)) drop-shadow(0 6px 9px rgba(25, 12, 5, .22)); }
+
+#label { position: absolute; left: max(14px, env(safe-area-inset-left)); top: max(14px, env(safe-area-inset-top)); perspective: 500px; }
+#label canvas { transform: rotateX(88deg); opacity: 0; transition: transform .34s ease-in, opacity .1s linear .24s; transform-origin: 50% 0; }
+#label.in canvas { transform: rotateX(0); opacity: 1; transition: transform .6s cubic-bezier(.2, 1.5, .45, 1), opacity .08s linear; }
+.words { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+#sound { position: absolute; right: max(14px, env(safe-area-inset-right)); bottom: max(16px, env(safe-area-inset-bottom)); pointer-events: auto; appearance: none; border: 0; padding: 0; margin: 0; background: none; cursor: pointer; border-radius: 4px; touch-action: manipulation; transition: transform .16s ease-out; }
+#sound:hover { transform: translateY(-2px); }
+#sound:active { transform: translateY(1px); }
+#sound:focus-visible { outline: 3px dashed #fff8e8; outline-offset: 5px; }
+#sound:disabled { cursor: default; opacity: .7; }
+
+.no-gl body { background: #dcd3bf url(../preview.jpg) center / cover no-repeat; }
+#sorry, .plain { position: absolute; left: 50%; bottom: 24px; transform: translateX(-50%); width: min(30em, 80vw); margin: 0; padding: .9em 1.1em; background: #f6ecd6; border: 2px dashed #b5301f; box-shadow: 0 4px 14px rgba(25, 12, 5, .35); }
+.no-gl #ui, .no-gl #ride, .preview #sorry, #sorry[hidden] { display: none; }
+
+@media (max-width: 420px) { #label { left: 6px; top: 10px; } #sound { right: 8px; } }
+@media (prefers-reduced-motion: reduce) { #label canvas, #label.in canvas, #sound, #ride { transition: none; } }

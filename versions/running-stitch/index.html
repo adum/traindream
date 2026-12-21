@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Running Stitch</title>
+<meta name="description" content="A felt train rides an endless quilt while two needles sew the line ahead of it.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23d9452b'/%3E%3Ccircle cx='16' cy='16' r='11' fill='%23c23a22'/%3E%3Cpath d='M12 12l8 8M20 12l-8 8' stroke='%23fbf4e4' stroke-width='2.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./assets/style.css">
+</head>
+<body>
+<canvas id="ride" role="img" aria-label="A small felt train, seen from above and behind, riding over a patchwork quilt."></canvas>
+<div id="ui" data-gallery-ui hidden>
+  <div id="label" role="status"><canvas aria-hidden="true"></canvas><span class="words"></span></div>
+  <button id="sound" type="button" aria-pressed="false" aria-label="Sound" title="Sound (M)"><canvas aria-hidden="true"></canvas></button>
+</div>
+<p id="sorry" data-gallery-ui hidden>The ride&rsquo;s script didn&rsquo;t load. It lives in the assets folder beside this page, so open the whole folder through a web server.</p>
+<noscript><p class="plain">This ride needs JavaScript to move.</p></noscript>
+<script src="./assets/running-stitch.js" onerror="document.getElementById('sorry').hidden = false"></script>
+</body>
+</html>
