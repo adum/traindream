@@ -2,8 +2,8 @@
   "title": "Starfall Express",
   "model": "gpt-6.3-astra",
   "modelReleased": "2026-12-11",
-  "experimentNote": "A series of follow-up prompts added new biomes and features. The finished ride lets you jump between 20 worlds.",
-  "description": "A scarlet train rockets between twenty worlds, from the seas of Bellamar and the magnetic spires of Lodestar Dunes to the floating villages of Thunderbell Isles, where lightning rings the bells.",
+  "experimentNote": "Follow-up prompts doubled the route from 20 worlds to 40. Use the world picker to jump between stops, or stay aboard for a dive through the Great Comet’s tail.",
+  "description": "Ride a scarlet train through 40 worlds. Race flying carpets over the spice market in A Thousand Lanterns, cross a skywhale’s back in Cloudback Crossing and chase the high score with Zip the robot rabbit in Quarter Moon Arcade.",
   "entry": "index.html",
   "preview": "preview.jpg"
 }
