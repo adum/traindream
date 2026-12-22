@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1230">
+<link rel="icon" href="data:,">
+<title>Calling at All Worlds</title>
+<style>
+:root{--blue:#17348f;--night:#0b1230;--cream:#f6eedd;--gold:#f0b44c;font-family:Bahnschrift,"DIN Alternate","DIN 2014","Avenir Next","Segoe UI",system-ui,sans-serif;font-stretch:semi-condensed;color:var(--cream);-webkit-font-smoothing:antialiased}
+*,::before,::after{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--night);overflow:hidden}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
+.loading-screen{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:18px;background:var(--night);transition:opacity 1.1s ease,visibility 0s 1.1s;text-align:center;padding:24px}
+.loading-screen.ready{opacity:0;visibility:hidden;pointer-events:none}
+.sign{display:inline-block;background:var(--blue);border:2px solid var(--cream);outline:5px solid var(--blue);border-radius:999px;padding:.42em 1.35em .40em;font-weight:600;letter-spacing:.045em;line-height:1.1;box-shadow:0 10px 34px rgba(4,8,30,.42)}
+.loading-screen .sign{font-size:clamp(20px,4.6vw,34px)}
+.rail{width:min(260px,60vw);height:3px;border-radius:2px;background:rgba(246,238,221,.18);overflow:hidden}
+.rail i{display:block;height:100%;width:100%;background:var(--gold);transform-origin:0 50%;transform:scaleX(.02)}
+.loading-screen p{margin:0;font-size:15px;max-width:34ch;line-height:1.45}
+.hud{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .9s ease .5s}
+.hud.on{opacity:1}
+.map{position:absolute;left:max(18px,env(safe-area-inset-left));top:max(18px,env(safe-area-inset-top));background:rgba(11,18,48,.62);border-radius:14px;padding:13px 20px 14px 16px;min-width:176px}
+.map h2{margin:0 0 9px;font-size:13px;font-weight:500;color:rgba(246,238,221,.82)}
+.map ol{list-style:none;margin:0;padding:0;position:relative}
+.map li{position:relative;height:33px;padding-left:25px;font-size:15px;line-height:17px;color:rgba(246,238,221,.74);white-space:nowrap}
+.map li:nth-of-type(3){height:17px}
+.map li:first-child{color:var(--cream);font-weight:600}
+.map li::before{content:"";position:absolute;left:1px;top:2px;width:13px;height:13px;border-radius:50%;border:3px solid var(--cream);background:var(--night);z-index:1}
+.map li::after{content:"";position:absolute;left:6px;top:14px;height:22px;width:3px;background:linear-gradient(var(--cream) 0 38%,transparent 38% 46%,var(--cream) 46% 54%,transparent 54% 62%,var(--cream) 62% 70%,transparent 70% 78%,var(--cream) 78% 86%,transparent 86%)}
+.map li:nth-of-type(3)::after{display:none}
+.map .train{position:absolute;z-index:2;left:2px;top:3px;width:11px;height:11px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 3px rgba(240,180,76,.28);will-change:transform}
+.stop{position:absolute;left:50%;top:clamp(64px,15vh,150px);transform:translate(-50%,-10px);text-align:center;opacity:0;transition:opacity .8s ease,transform .9s cubic-bezier(.2,.7,.2,1);width:min(92vw,720px)}
+.stop.on{opacity:1;transform:translate(-50%,0)}
+.stop .sign{font-size:clamp(24px,4.4vw,46px)}
+.stop p{margin:17px 0 0;font-size:clamp(14px,1.6vw,18px);text-shadow:0 1px 2px rgba(6,10,30,.7),0 2px 16px rgba(6,10,30,.75)}
+.ctl{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));display:flex;gap:9px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100vw - 36px)}
+.ctl button,#pick{pointer-events:auto;font:inherit;font-size:15px;line-height:1;color:var(--cream);background:rgba(11,18,48,.72);border:1.5px solid rgba(246,238,221,.42);border-radius:999px;height:44px;padding:0 17px 0 13px;display:inline-flex;align-items:center;gap:9px;cursor:pointer;transition:background .18s,border-color .18s,opacity .3s}
+#pick[aria-expanded=true]{background:var(--blue);border-color:var(--cream)}
+@media (hover:hover){.ctl button:hover,#pick:hover{background:var(--blue);border-color:var(--cream)}}
+.ctl button:focus-visible,#pick:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.ctl button[aria-pressed=true]{background:var(--gold);border-color:var(--gold);color:#1a1433}
+.ctl button[disabled]{opacity:.55;cursor:default;background:rgba(11,18,48,.72);border-color:rgba(246,238,221,.25)}
+.ctl button[hidden]{display:none}
+.ctl svg,#pick svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.ctl .wave,.ctl .cross{transition:opacity .15s}
+[aria-pressed=false] .wave,[aria-pressed=true] .cross{opacity:0}
+.pick{position:absolute;z-index:3;left:max(18px,env(safe-area-inset-left));bottom:max(18px,env(safe-area-inset-bottom))}
+#pick{white-space:nowrap}
+.worlds{position:absolute;left:0;bottom:54px;width:max-content;max-width:calc(100vw - 36px);max-height:calc(100vh - 90px);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:rgba(246,238,221,.4) transparent;pointer-events:auto;background:rgba(11,18,48,.9);border-radius:16px;padding:13px 9px 9px;opacity:0;visibility:hidden;transform:translateY(10px);transition:opacity .16s ease,transform .16s ease,visibility 0s .16s}
+.open .worlds{opacity:1;visibility:visible;transform:none;transition:opacity .16s ease,transform .26s cubic-bezier(.2,.7,.2,1),visibility 0s}
+.worlds h2{margin:0 0 8px 8px;font-size:13px;font-weight:500;color:rgba(246,238,221,.82)}
+.worlds ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(var(--cols,1),minmax(0,1fr));gap:2px 4px}
+.worlds button{display:flex;align-items:center;gap:12px;width:100%;height:100%;min-width:196px;padding:6px 12px 6px 7px;font:inherit;text-align:left;color:var(--cream);background:none;border:0;border-radius:12px;cursor:pointer;transition:background .15s}
+.worlds button:focus-visible{outline:3px solid var(--gold);outline-offset:-3px}
+.worlds i{flex:none;width:46px;height:46px;border-radius:50%;overflow:hidden}
+.worlds img{display:block;width:100%;height:100%;transition:transform .5s cubic-bezier(.2,.7,.2,1)}
+@media (hover:hover){.worlds button:hover{background:var(--blue)}.worlds button:hover img{transform:rotate(16deg)}}
+.worlds b{display:block;font-size:15px;font-weight:600;line-height:18px}
+.worlds small{display:block;margin-top:1px;font-size:13px;line-height:16px;color:rgba(246,238,221,.8)}
+.worlds [aria-current] i{box-shadow:0 0 0 2px var(--night),0 0 0 4px var(--gold)}
+.worlds [aria-current] small{color:var(--gold)}
+.call{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:17px;padding:24px;text-align:center;opacity:0;visibility:hidden;transition:opacity .18s ease,visibility 0s .18s}
+.call.on{opacity:1;visibility:visible;transition:opacity .2s ease .38s,visibility 0s}
+.call p{margin:0;font-size:15px}
+.call .sign{font-size:clamp(24px,4.4vw,46px)}
+.call .rail i{transition:transform .3s ease-out}
+.preview .hud,.preview .loading-screen>*{display:none}
+.preview .loading-screen{transition-duration:.35s}
+@media (max-width:700px){.stop{top:186px}}
+@media (max-width:620px){.ctl{max-width:calc(100vw - 204px)}#toot{padding:0;width:44px;justify-content:center}#toot span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.picking #skip{visibility:hidden}.worlds{--cols:2;width:calc(100vw - 36px)}.worlds button{min-width:0;gap:9px;padding:5px 5px 5px 6px}.worlds i{width:40px;height:40px}}
+@media (max-width:560px){.map{padding:10px 15px 11px 12px;min-width:0}.map li{font-size:14px}.ctl button,#pick{padding:0 14px 0 11px}}
+@media (max-width:400px){.worlds{padding-inline:6px}.worlds button{gap:7px;padding-inline:4px 2px}.worlds i{width:34px;height:34px}.worlds b{font-size:14px}.worlds small{font-size:12px}}
+@media (max-height:1005px) and (min-width:621px){.worlds ul{row-gap:0}.worlds button{gap:11px;padding-block:4px}.worlds i{width:37px;height:37px}}
+@media (max-height:840px) and (min-width:621px){.picking .map{visibility:hidden}}
+@media (max-height:685px){.worlds{--cols:2}.picking .map,.picking .stop{visibility:hidden}}
+@media (max-height:410px) and (min-width:621px){.worlds{--cols:3}.worlds button{min-width:186px}}
+@media (max-height:420px){.map h2,.map li:nth-of-type(3){display:none}.map li:nth-of-type(2){height:17px}.map li:nth-of-type(2)::after{display:none}.stop{top:16px}.stop .sign{font-size:24px}.stop p{margin-top:12px}}
+@media (prefers-reduced-motion:reduce){.stop,.hud,.loading-screen,.worlds,.open .worlds,.worlds img{transition-duration:.01s}.worlds button:hover img{transform:none}}
+</style>
+</head>
+<body>
+<canvas tabindex="-1" role="img" aria-label="A small steam train riding its railway from planet to planet"></canvas>
+<div class="hud" data-gallery-ui>
+  <section class="map" aria-label="Line map"><h2>Calling at</h2><ol></ol></section>
+  <section class="stop" aria-live="polite"><span class="sign"></span><p></p></section>
+  <section class="call" role="status"><p>Next stop</p><span class="sign"></span><div class="rail"><i></i></div></section>
+  <div class="pick">
+    <button type="button" id="pick" aria-expanded="false" aria-controls="worlds"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="5.6"/><path d="M6.9 14.4c-3 2-4.900 3.800-4.400 4.700.8 1.300 5.700-.6 11-3.900s8.900-6.900 8.100-8.200c-.6-.9-2.900-.3-6.100 1"/></svg><span>Pick a biome</span></button>
+    <section class="worlds" id="worlds" aria-label="Biomes"><h2>Go straight to</h2><ul></ul></section>
+  </div>
+  <div class="ctl">
+    <button type="button" id="skip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8c3 2.3 4.4 5.3 4.4 9.1V16H7.6v-4.1c0-3.8 1.4-6.8 4.4-9.1zM7.6 12 4.4 15v3.6L7.6 17M16.4 12l3.2 3v3.6L16.4 17M10 19.2v1.6M14 19.2v1.6"/><circle cx="12" cy="10" r="1.7"/></svg><span>Skip to launch</span></button>
+    <button type="button" id="toot" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9.5 21V11.5a2.5 2.5 0 0 1 5 0V21M7.5 21h9M12 5.8V3M7.6 6.6 5.8 4.6M16.4 6.6l1.8-2"/></svg><span>Whistle</span></button>
+    <button type="button" id="snd" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.4L12 18.6V5.4L7.4 9.5z"/><path class="wave" d="M15.4 9.2a4 4 0 0 1 0 5.6M18 6.6a7.7 7.7 0 0 1 0 10.8"/><path class="cross" d="m16 9.6 4.8 4.8M20.8 9.6 16 14.4"/></svg><span>Sound<span aria-hidden="true"> off</span></span></button>
+  </div>
+</div>
+<div class="loading-screen" role="status"><span class="sign">Calling at All Worlds</span><div class="rail"><i></i></div><p>Raising steam</p></div>
+<script src="./assets/journey.js"></script>
+</body>
+</html>

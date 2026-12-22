@@ -1,0 +1,15 @@
+{
+  "name": "calling-at-all-worlds",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Source for the Traindream entry Calling at All Worlds. `npm install && npm run build` writes the finished ride to experiments/calling-at-all-worlds.",
+  "scripts": {
+    "build": "node build.mjs",
+    "dev": "node build.mjs --dev --watch"
+  },
+  "dependencies": {
+    "esbuild": "0.28.2",
+    "three": "0.188.0"
+  }
+}

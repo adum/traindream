@@ -1,0 +1,20 @@
+// Photographs every planet from orbit with the ride's own renderer and writes src/portraits.js, the pictures in the biome picker.
+// Only needed when a world changes: node build.mjs, node portraits.mjs, node build.mjs. Uses the gallery's own Playwright and Chrome.
+import { createServer } from 'node:http'; import { readFile, writeFile } from 'node:fs/promises'; import { createRequire } from 'node:module';
+const { chromium } = createRequire(new URL('../../../tools/journey-runner/package.json', import.meta.url))('playwright'), entry = new URL('../../calling-at-all-worlds/', import.meta.url), WORLDS = 12, SIZE = 104;
+const server = createServer(async (q, r) => { const name = new URL(q.url, 'http://x').pathname.slice(1) || 'index.html'; try { const body = await readFile(new URL(name, entry)); r.writeHead(200, { 'Content-Type': name.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(body); } catch { r.writeHead(404); r.end(); } }); await new Promise(k => server.listen(0, '127.0.0.1', k));
+const browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
+
+function photograph(size) { // runs in the page: hang the camera over the middle of the line and fill the frame with the planet
+  window.ridePaused = true; const R = window.ride, P = R.leg.planet, C = R.cam.pos, V = C.constructor, th = P.ride * .5 / P.R, up = new V(Math.sin(th), Math.cos(th), 0), along = new V(Math.cos(th), -Math.sin(th), 0), D = 13000; R.update(1 / 60);
+  const dir = up.multiplyScalar(.80).addScaledVector(along, .18).add(new V(0, 0, .46)).normalize().applyQuaternion(P.quat), sun = R.env.u.uKeyDir.value; if (P.world.id === 'moon') dir.addScaledVector(sun, .95).normalize(); // no air to light its night side, so go round to the day
+  C.copy(P.center).addScaledVector(dir, D); R.cam.q.setFromRotationMatrix(R.eng.cam.matrix.clone().lookAt(C, P.center, along.clone().applyQuaternion(P.quat))); R.cam.T.copy(dir).negate();
+  for (const k of [R.eng.cam, R.eng.camFar]) { k.fov = 2 * Math.atan(Math.tan(Math.asin(P.R / D)) * 1.065) * 180 / Math.PI; k.aspect = 1; k.updateProjectionMatrix(); k.position.set(0, 0, 0); k.quaternion.copy(R.cam.q); k.updateMatrix(); k.matrixWorld.copy(k.matrix); k.matrixWorldInverse.copy(k.matrix).invert(); }
+  R.eng.near.visible = false; const post = R.eng.post; for (let i = 0; i < 3; i++) { for (let j = 0; j < 2; j++) { R.place(0, R.st); R.plunge = R.wetNow = post.wet.value = 0; } post.warp.value = post.vig.value = post.rays.value = 0; R.render(); }
+  const shrink = (from, n) => { const c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(from, 0, 0, n, n); return c; }, small = shrink(shrink(document.querySelector('canvas'), 240), size);
+  const px = small.getContext('2d').getImageData(0, 0, size, size).data, sum = [0, 0, 0]; let n = 0; for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (Math.hypot(x - size / 2, y - size / 2) < size * .44) { n++; for (let k = 0; k < 3; k++) sum[k] += px[(y * size + x) * 4 + k]; }
+  return [P.world.id, '#' + sum.map(v => Math.round(v / n).toString(16).padStart(2, '0')).join(''), small.toDataURL('image/webp', .84)];
+}
+const taken = await Promise.all(Array.from({ length: WORLDS }, async (_, w) => { const page = await browser.newPage({ viewport: { width: 480, height: 480 } }); await page.goto(`http://127.0.0.1:${server.address().port}/index.html?shot&world=${w}`); await page.waitForFunction('window.rideReady', null, { timeout: 60000 }); const r = await page.evaluate(photograph, SIZE); await page.close(); return r; }));
+await writeFile(new URL('src/portraits.js', import.meta.url), `// The planets as seen from orbit, photographed with the ride's own renderer by portraits.mjs. Shown in the biome picker;\n// the colour is the disc's average, for the moment before the picture is there.\nexport const PORTRAITS = {\n${taken.map(([id, tint, picture]) => `  ${id}: ['${tint}', '${picture}'],\n`).join('')}};\n`);
+console.log(taken.map(t => t[0] + ' ' + t[1]).join('  ')); await browser.close(); server.close();

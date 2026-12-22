@@ -9,6 +9,7 @@ const releases = new Map([
   ['gpt-5.2-2025-12-11', usClosed],
   ['gemini-4-neon', usClosed],
   ['gemini-4-carbon', usClosed],
+  ['claude-opus-5.6', usClosed],
   ['claude-fable-5-2', usClosed],
   ['claude-opus-4-8', usClosed],
   ['claude-opus-4-5-20251101', usClosed],
