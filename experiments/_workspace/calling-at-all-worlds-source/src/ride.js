@@ -140,10 +140,10 @@ export class Ride {
     const pl = this.cur, up = f.p.clone().sub(pl.center).normalize(); const calm = (1 - sstep(0, .2, f.air)); if (calm > 0) U.lerp(up, calm * .65).normalize();
     const k = this.snap ? 1 : 1 - Math.exp(-dt * 7.5); c.T.lerp(T, k).normalize(); c.U.lerp(U, k); c.U.addScaledVector(c.T, -c.U.dot(c.T)).normalize();
     const t = this.time, wide = clamp(this.eng.asp, .6, 1.8);
-    const see = this.cur.world.view, sk = see ? see.at(this.spOf(this.cur), this.cur) : 0; // some worlds are worth looking up at
-    const M = this.leg.meet, el = lerp(lerp(lerp(lerp(.315, see?.el ?? 0, sk), .60, st.climb), M.el, st.space * (1 - st.climb)), .30, st.dive), go = sstep(-420, -60, this.toL) * (1 - sstep(this.leg.space - 300, this.leg.space + 600, S)), // every launch is seen from the same good corner
-      az = lerp(lerp(Math.sin(t * .083 + .9) * .20 + Math.sin(t * .031) * .10 + .06, M.az * M.side, st.space), .27, go), tall = clamp((this.eng.asp - .5) / .75);
-    const fov = lerp(47, 62, Math.max(st.climb * .8, st.warp, st.space * .6)) + st.dive * 7; const lead = lerp(lerp(15, 13, st.climb), 17, st.space), rise = lerp(lerp(3.2, see?.rise ?? 0, sk), 2.2, st.climb);
+    const see = this.cur.world.view, sk = see ? see.at(this.spOf(this.cur), this.cur) : 0, of = k => { const v = see?.[k]; return typeof v === 'function' ? v(this.spOf(this.cur), this.cur) : v ?? 0; }; // some worlds are worth looking up at, and some down on
+    const M = this.leg.meet, el = lerp(lerp(lerp(lerp(.315, of('el'), sk), .60, st.climb), M.el, st.space * (1 - st.climb)), .30, st.dive), go = sstep(-420, -60, this.toL) * (1 - sstep(this.leg.space - 300, this.leg.space + 600, S)), // every launch is seen from the same good corner
+      az = lerp(lerp(lerp(Math.sin(t * .083 + .9) * .20 + Math.sin(t * .031) * .10 + .06, M.az * M.side, st.space), .27, go), of('az'), of('square')), tall = clamp((this.eng.asp - .5) / .75); // and some straight on, down the middle
+    const fov = lerp(47, 62, Math.max(st.climb * .8, st.warp, st.space * .6)) + st.dive * 7; const lead = lerp(lerp(15, 13, st.climb), 17, st.space), rise = lerp(lerp(3.2, of('rise'), sk), 2.2, st.climb);
     const s = this.snap ? 1 : 1 - Math.exp(-dt * 2.3); c.el = lerp(c.el, el, s); c.az = lerp(c.az, az * lerp(.30, 1, tall), s); c.fov = lerp(c.fov, fov, s); c.lead = lerp(c.lead, lead, s); c.rise = lerp(c.rise ?? 3, rise, s);
     const B = V().crossVectors(c.T, c.U), D = c.D, ce = Math.cos(c.el);
     const sh = c.shake = (this.calm ? 0 : 1) * damp(c.shake, st.burn * 1 + st.retro * .35 + st.warp * .12 + (this.meet.jolt || 0), 4, dt), n = i => noise3(t * 9.1, i * 7.7, 1.3) * sh * .16;
@@ -165,7 +165,7 @@ export class Ride {
     }
     this.sea(dt, st);
     // how much each world's light holds sway
-    const altA = C.distanceTo(A.center) - A.R, altB = C.distanceTo(B.center) - B.R, wA = 1 - sstep(140, 900, altA), wB = 1 - sstep(140, 1000, altB); this.wA = wA; this.wB = wB; const near = altB < altA ? B : A; this.nearPl = near; G.uHall.value.x = 0; near.works?.overhead?.(C);
+    const altA = C.distanceTo(A.center) - A.R, altB = C.distanceTo(B.center) - B.R, wA = 1 - sstep(140, 900, altA), wB = 1 - sstep(140, 1000, altB); this.wA = wA; this.wB = wB; const near = altB < altA ? B : A; this.nearPl = near; G.uHall.value.x = 0; G.uJam.value.x = 0; near.works?.overhead?.(C);
     this.meet.update(dt, C); const sp = this.space ||= { dir: V(), key: V(), sky: V(), gnd: V() }; this.meet.light(sp, this.cam.U, this.midF.b, this.cam.T);
     this.env.update(A.env, B.env, wA, wB, sp); G.uUp.value.copy(C).sub(near.center).normalize().lerp(this.cam.U, 1 - Math.max(wA, wB)).normalize();
     const w = V(0, 0, 1).applyQuaternion(near.quat); G.uWind.value.set(0, 0, 1, 1); G.uWind.value.x = .6; 
@@ -184,7 +184,13 @@ export class Ride {
     const P = e.post, gA = A.world.grade || {}, gB = B.world.grade || {}, k = sstep(g.space, g.approach, this.S), mix = (n, d) => lerp(gA[n] ?? d, gB[n] ?? d, k); P.exposure.value = mix('exposure', 1); P.sat.value = mix('sat', 1.05); P.con.value = mix('con', 1.02); const v3 = (n, d) => { const a = gA[n] || d, b = gB[n] || d; return [0, 1, 2].map(i => lerp(a[i], b[i], k)); }; P.wet.value = lerp(P.wet.value, this.wetNow || 0, 1 - Math.exp(-dt * 3)); P.lift.value.set(...v3('lift', [0, 0, 0])); P.gain.value.set(...v3('gain', [1, 1, 1]));
     P.warp.value = (st.warp * .8 * g.meet.blur + st.climb * .12 * st.burn) * (this.calm ? .25 : 1); const sv = sunDir.clone().multiplyScalar(1000).project(e.cam), front = sunDir.dot(this.cam.T) > 0; P.sun.value.set(sv.x * .5 + .5, sv.y * .5 + .5, 0); P.rays.value = front ? (W.rays ?? .3) * Math.max(wA, wB) * sstep(1.6, .7, Math.max(Math.abs(sv.x), Math.abs(sv.y))) : 0;
     const cp = this.mid.clone().addScaledVector(this.cam.T, 400).sub(C).project(e.cam); P.center.value.set(cp.x * .5 + .5, cp.y * .5 + .5);
+    this.blocks(near, Math.min(altA, altB));
     this.shadowDir = this.env.u.uKeyDir.value;
+  }
+  // A world that never had more than a few hundred dots to a picture. Ours gets coarser in steps on the way down to it, at the heights it names, and finer again on the way up
+  blocks(p, alt) {
+    const e = this.eng, P = e.post, steps = p.world.dots, n = steps ? steps.filter(h => alt < h).length : 0, full = Math.max(2, Math.round(Math.min(e.W, e.H) / 250)), k = steps ? n / steps.length : 0, size = n ? Math.round(1 + (full - 1) * k) : 1; this.coarse = n;
+    P.pix.value = G.uDots.value = size; P.inks.value = [32, 20, 11, 7][n] ?? 7; P.lines.value = k === 1 && size > 2 && Math.abs(e.r.getPixelRatio() - devicePixelRatio) < .01 ? .16 : 0; const b = p.works?.board; if (b) p.works.level = n; P.board.value = b ? b.tex : null; P.boardOn.value = b && size > 1 ? 1 : 0;
   }
   // A world with a sea overhead: above the surface only the ocean exists, below it only the reef.
   sea(dt, st) {

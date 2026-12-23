@@ -13,14 +13,16 @@ export class Puffs {
     const g = quad(); ['iP', 'iV', 'iC', 'iD'].forEach((k, j) => g.setAttribute(k, new THREE.InterleavedBufferAttribute(this.buf, 4, j * 4))); g.instanceCount = n; this.buf.array.fill(-1e4);
     this.u = { uOrg: { value: new THREE.Vector3() }, uNow: { value: 0 } };
     const m = raw({
-      uniforms: { ...shared(...LIT), ...ride.env.u, ...this.u }, transparent: true, depthWrite: false, defines: { NO_SHADOW: 1 }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+      uniforms: { ...shared(...LIT, 'uDots'), ...ride.env.u, ...this.u }, transparent: true, depthWrite: false, defines: { NO_SHADOW: 1 }, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
       vertexShader: VS_HEAD + `in vec3 position; in vec4 iP; in vec4 iV; in vec4 iC; in vec4 iD; uniform vec3 uOrg; uniform float uNow; uniform vec4 uWind; out vec2 vQ; out vec4 vC; out vec4 vK; out vec3 vP; out vec3 vR; out vec3 vU; out vec3 vF;
         void main(){ float age=uNow-iP.w, life=iV.w, t=age/life; if(t<0.||t>=1.){ gl_Position=vec4(2.,2.,2.,1.); return; } vec3 c=iP.xyz+uOrg+iV.xyz*(1.-exp(-age*iD.z))/iD.z; float sz=mix(iD.x,iD.y,1.-pow(1.-t,2.2)); vec3 f=normalize(c), r=normalize(cross(f,vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]))), u=cross(r,f); float a=iD.w+age*.25*sin(iD.w*7.), ca=cos(a), sa=sin(a); vec2 q=position.xy; vec2 w=vec2(q.x*ca-q.y*sa,q.x*sa+q.y*ca); vP=c+(r*w.x+u*w.y)*sz; vQ=q; vR=r*ca+u*sa; vU=u*ca-r*sa; vF=f; vC=iC; vK=vec4(t,iD.w,smoothstep(1.5,7.,length(c)-sz*.5),sz); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
-      fragmentShader: PREC + NOISE + AIR + SHADOW + LIGHT + `in vec2 vQ; in vec4 vC; in vec4 vK; in vec3 vP; in vec3 vR; in vec3 vU; in vec3 vF; ${OUT}
-        void main(){ float r2=dot(vQ,vQ); if(r2>1.) discard; vec3 q=vec3(vQ*.42,vK.y*3.1+vK.x*.35); vec4 n=nz(q), m=nz(q*2.6+n.xyz*.2); float d=1.-sqrt(r2); float a=smoothstep(.02,.62,d+(n.x-.5)*1.05+(m.y-.5)*.45-.06); a*=smoothstep(0.,.07,vK.x)*pow(1.-vK.x,1.25)*min(abs(vC.a),1.)*vK.z; if(a<.004) discard;
+      fragmentShader: PREC + NOISE + AIR + SHADOW + LIGHT + `in vec2 vQ; in vec4 vC; in vec4 vK; in vec3 vP; in vec3 vR; in vec3 vU; in vec3 vF; uniform float uDots; ${OUT}
+        void main(){ float r2=dot(vQ,vQ); if(r2>1.) discard; vec3 q=vec3(vQ*.42,vK.y*3.1+vK.x*.35); vec4 n=nz(q), m=nz(q*2.6+n.xyz*.2); float d=1.-sqrt(r2); float a=smoothstep(.02,.62,d+(n.x-.5)*1.05+(m.y-.5)*.45-.06), thin=smoothstep(0.,.07,vK.x)*pow(1.-vK.x,1.25)*min(abs(vC.a),1.)*vK.z;
+          // where the picture is made of big dots, so is the steam: hard at the edge, in three shades, and going to pieces as it gets older
+          bool dots=uDots>1.5; if(dots){ ivec2 g=ivec2(floor(gl_FragCoord.xy/uDots))&3; int x=g.x^g.y; float e=mix(.36,1.02,vK.x*vK.x*.7+vK.x*.3), j=(float(((x&1)<<3)|((g.y&1)<<2)|(x&2)|(g.y>>1))+.5)/16.-.5; a=step(e+j*.16,a)*step(.02,thin); } else a*=thin; if(a<.004) discard;
           float z=sqrt(max(1.-r2,0.)); vec3 N=normalize(vR*(vQ.x+(n.y-.5)*1.1)+vU*(vQ.y+(n.w-.5)*1.1)-vF*z*.9); float nl=dot(N,uKeyDir); float w=clamp(nl*.55+.45,0.,1.); vec3 c=vec3(0.); float hl=uHall.x>0.?mix(.62,hallLight(vP,1.2),.35):1.;
-          if(vC.a>=0.) c=vC.rgb*(uKeyCol*w*w*.9*hl+mix(uAmbGnd,uAmbSky,dot(N,uUp)*.5+.5)*1.15+trainLight(vP,N,.6)*1.2); else c=vC.rgb*(.4+m.x*1.4);
-          vec4 f=airFog(uAir,vP); c=mix(c,f.rgb,f.a); oCol=vec4(c*a,vC.a<0.?a*.35:a); }`
+          if(vC.a>=0.) c=vC.rgb*(uKeyCol*w*w*.9*hl+mix(uAmbGnd,uAmbSky,dot(N,uUp)*.5+.5)*1.15+trainLight(vP,N,.6)*1.2); else c=vC.rgb*(.4+m.x*1.4); if(dots&&vC.a>=0.){ float k=w+(n.z-.5)*.3-vK.x*.42; c=vC.rgb*(k>.58?vec3(1.05):k>.34?vec3(.40,.54,1.):vec3(.13,.16,.70)); }
+          if(uJam.x>0.) c=jam(c,vP); vec4 f=airFog(uAir,vP); c=mix(c,f.rgb,f.a); oCol=vec4(c*a,vC.a<0.?a*.35:a); }`
     });
     m.uniforms.uWind = G.uWind; this.mesh = new THREE.Mesh(g, m); this.mesh.frustumCulled = false; this.mesh.matrixAutoUpdate = false; this.mesh.renderOrder = 45;
   }

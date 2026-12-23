@@ -165,8 +165,17 @@ vec3 shade(Surf s,vec3 P){
   c+=dif*trainLight(P,s.N,s.trans*.4+.12)*mix(s.ao,1.,.4);
   return c+s.emi;
 }
+// Inside of something see-through that the line runs through, everything is lit in its colour, and we look at things through as much of it as there is
+// on the way. Its middle, which way it lies, and in uJam: on, where it begins, where it ends, how far it reaches to the sides
+uniform vec4 uJam; uniform vec3 uJamC; uniform vec3 uJamT;
+vec3 jam(vec3 c,vec3 P){
+  float x=dot(P-uJamC,uJamT), x0=-dot(uJamC,uJamT), l=length(P); vec3 d=P-uJamC-uJamT*x; float q=min(abs(x)/78.,1.), R=uJam.w*sqrt(max(1.-q*q*q,.04));
+  float w=smoothstep(uJam.y-1.5,uJam.y+3.,x)*smoothstep(uJam.z+1.5,uJam.z-3.,x)*smoothstep(R+.5,R-4.5,length(d)); c*=mix(vec3(1.),vec3(1.10,.32,.42),w);
+  float a=clamp(x,uJam.y,uJam.z), b=clamp(x0,uJam.y,uJam.z), dx=x-x0; if(abs(dx)<.01||a==b) return c;
+  vec3 m=P*clamp(((a+b)*.5-x0)/dx,0.,1.)-uJamC; m-=uJamT*dot(m,uJamT); float L=abs(a-b)/abs(dx)*l*smoothstep(uJam.w+1.,uJam.w-5.,length(m));
+  return mix(c,mix(vec3(.66,.080,.175),vec3(.24,.010,.080),smoothstep(-.05,.50,dot(P,uUp)/max(l,.01))),1.-exp(-L/150.)); }
 uniform vec4 uSeaS; uniform vec3 uSeaC;  // centre and radius of a sea surface seen from above
-vec3 hazed(vec3 c,vec3 P){ if(uSeaS.w>0.){ float d=uSeaS.w-length(P-uSeaS.xyz); if(d>0.) c=mix(c,uSeaC,1.-exp(-d*.05)); } vec4 f=airFog(uAir,P); return mix(c,f.rgb,f.a); }
+vec3 hazed(vec3 c,vec3 P){ if(uJam.x>0.) c=jam(c,P); if(uSeaS.w>0.){ float d=uSeaS.w-length(P-uSeaS.xyz); if(d>0.) c=mix(c,uSeaC,1.-exp(-d*.05)); } vec4 f=airFog(uAir,P); return mix(c,f.rgb,f.a); }
 `;
 
 export const QUAT = /* glsl */`

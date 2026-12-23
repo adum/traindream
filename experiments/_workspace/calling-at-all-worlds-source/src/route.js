@@ -10,13 +10,13 @@ const LAUNCH = 1980, LANDING = 2700; // length of the two great curves
 export const PACE = 1.22;
 
 // Heading of the line on the way up: pitch and yaw as functions of distance from the foot of the ramp.
-function launchAngles(x, side) {
+export function launchAngles(x, side) {
   const pitch = 1.03 * sstep5(0, 640, x) - 0.80 * sstep5(900, 1900, x);
   const yaw = side * 0.42 * sstep5(120, 1500, x);
   return [pitch, yaw];
 }
 // ...and on the way down, measured backwards from touchdown.
-function landingAngles(x, side) {
+export function landingAngles(x, side) {
   const pitch = -(0.62 * sstep5(0, 900, x) + 0.26 * sstep5(1100, 2700, x));
   const yaw = side * 0.40 * sstep5(240, 2100, x);
   return [pitch, yaw];

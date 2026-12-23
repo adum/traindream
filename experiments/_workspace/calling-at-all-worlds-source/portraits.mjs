@@ -1,7 +1,8 @@
 // Photographs every planet from orbit with the ride's own renderer and writes src/portraits.js, the pictures in the biome picker.
 // Only needed when a world changes: node build.mjs, node portraits.mjs, node build.mjs. Uses the gallery's own Playwright and Chrome.
-import { createServer } from 'node:http'; import { readFile, writeFile } from 'node:fs/promises'; import { createRequire } from 'node:module';
-const { chromium } = createRequire(new URL('../../../tools/journey-runner/package.json', import.meta.url))('playwright'), entry = new URL('../../calling-at-all-worlds/', import.meta.url), WORLDS = 13, SIZE = 104;
+// It photographs the finished ride next door, or the built copy in the folder given to it: node portraits.mjs <folder>
+import { createServer } from 'node:http'; import { readFile, writeFile } from 'node:fs/promises'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+const { chromium } = createRequire(new URL('../../../tools/journey-runner/package.json', import.meta.url))('playwright'), entry = process.argv[2] ? pathToFileURL(process.argv[2] + '/') : new URL('../../calling-at-all-worlds/', import.meta.url), SIZE = 104;
 const server = createServer(async (q, r) => { const name = new URL(q.url, 'http://x').pathname.slice(1) || 'index.html'; try { const body = await readFile(new URL(name, entry)); r.writeHead(200, { 'Content-Type': name.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(body); } catch { r.writeHead(404); r.end(); } }); await new Promise(k => server.listen(0, '127.0.0.1', k));
 const browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
 
@@ -15,6 +16,7 @@ function photograph(size) { // runs in the page: hang the camera over the middle
   const px = small.getContext('2d').getImageData(0, 0, size, size).data, sum = [0, 0, 0]; let n = 0; for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) if (Math.hypot(x - size / 2, y - size / 2) < size * .44) { n++; for (let k = 0; k < 3; k++) sum[k] += px[(y * size + x) * 4 + k]; }
   return [P.world.id, '#' + sum.map(v => Math.round(v / n).toString(16).padStart(2, '0')).join(''), small.toDataURL('image/webp', .84)];
 }
-const taken = await Promise.all(Array.from({ length: WORLDS }, async (_, w) => { const page = await browser.newPage({ viewport: { width: 480, height: 480 } }); await page.goto(`http://127.0.0.1:${server.address().port}/index.html?shot&world=${w}`); await page.waitForFunction('window.rideReady', null, { timeout: 60000 }); const r = await page.evaluate(photograph, SIZE); await page.close(); return r; }));
+const visit = async (w, job, x) => { const page = await browser.newPage({ viewport: { width: 480, height: 480 } }); await page.goto(`http://127.0.0.1:${server.address().port}/index.html?shot&world=${w}`); await page.waitForFunction('window.rideReady', null, { timeout: 60000 }); const r = await page.evaluate(job, x); await page.close(); return r; };
+const worlds = await visit(0, () => window.ride.o.worlds.length), taken = await Promise.all(Array.from({ length: worlds }, (_, w) => visit(w, photograph, SIZE)));
 await writeFile(new URL('src/portraits.js', import.meta.url), `// The planets as seen from orbit, photographed with the ride's own renderer by portraits.mjs. Shown in the biome picker;\n// the colour is the disc's average, for the moment before the picture is there.\nexport const PORTRAITS = {\n${taken.map(([id, tint, picture]) => `  ${id}: ['${tint}', '${picture}'],\n`).join('')}};\n`);
 console.log(taken.map(t => t[0] + ' ' + t[1]).join('  ')); await browser.close(); server.close();

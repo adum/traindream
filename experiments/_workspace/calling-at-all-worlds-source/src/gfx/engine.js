@@ -21,7 +21,7 @@ export class Engine {
     const sm = n => { const t = new THREE.WebGLRenderTarget(n, n, { depthBuffer: true, generateMipmaps: false }); const d = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; t.depthTexture = d; return t; };
     this.shA = sm(q.shadow); this.shB = sm(q.shadow); G.uShA.value = this.shA.depthTexture; G.uShB.value = this.shB.depthTexture; G.uShP.value.w = 1 / q.shadow;
     this.scA = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 900); this.scB = this.scA.clone(); this.scA.layers.set(1); this.scB.layers.set(1);
-    this.post = { exposure: { value: 1 }, bloom: { value: .13 }, vig: { value: .28 }, warp: { value: 0 }, sat: { value: 1.06 }, con: { value: 1.02 }, lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) }, flash: { value: 0 }, flashC: { value: new THREE.Vector3(1, .86, .66) }, rays: { value: 0 }, sun: { value: new THREE.Vector3(.5, .5, 0) }, center: { value: new THREE.Vector2(.5, .5) }, fade: { value: 0 }, iris: { value: 9 }, irisC: { value: new THREE.Vector2(.5, .5) }, grain: { value: .014 }, wet: { value: 0 } };
+    this.post = { exposure: { value: 1 }, bloom: { value: .13 }, vig: { value: .28 }, warp: { value: 0 }, sat: { value: 1.06 }, con: { value: 1.02 }, lift: { value: new THREE.Vector3() }, gain: { value: new THREE.Vector3(1, 1, 1) }, flash: { value: 0 }, flashC: { value: new THREE.Vector3(1, .86, .66) }, rays: { value: 0 }, sun: { value: new THREE.Vector3(.5, .5, 0) }, center: { value: new THREE.Vector2(.5, .5) }, fade: { value: 0 }, iris: { value: 9 }, irisC: { value: new THREE.Vector2(.5, .5) }, grain: { value: .014 }, wet: { value: 0 }, pix: { value: 1 }, inks: { value: 32 }, lines: { value: 0 }, board: { value: null }, boardOn: { value: 0 } };
     this.gpuMs = 0; const gl = r.getContext(); this.tq = gl.getExtension('EXT_disjoint_timer_query_webgl2'); this.buildPost(); this.size(300, 300, 1);
   }
   mat(fs, u) { return raw({ uniforms: u, vertexShader: FSV, fragmentShader: PREC + OUT + fs, depthTest: false, depthWrite: false }); }
@@ -42,32 +42,43 @@ export class Engine {
       oCol=vec4(c/t*exp(-len*1.9),1.); }`, { uT: { value: null }, uSun: p.sun, uAsp: { value: 1 } });
     this.mFinal = this.mat(`${NOISE}
       uniform sampler2D uHdr,uBl,uRy; uniform float uBlN,exposure,bloom,vig,warp,sat_,con,flash,rays,fade,grain,uAsp,wet; uniform vec3 lift,gain,flashC; uniform vec2 center,irisC; uniform float iris;
+      // A picture made of blocks, for worlds that never had more: pix is how many real pixels wide a block is, inks how many shades there are of
+      // each colour, lines how dark the gaps are between rows; and the score, one dot to a block (see board.js)
+      uniform float pix,inks,lines,boardOn; uniform vec2 uRes; uniform sampler2D board;
+      float weave(vec2 p){ ivec2 q=ivec2(p)&3; int x=q.x^q.y, y=q.y; return (float(((x&1)<<3)|((y&1)<<2)|(x&2)|(y>>1))+.5)/16.; }
       vec3 tone(vec3 c){ // filmic curve with a soft shoulder; keeps strong colours from going white too early
         const mat3 A=mat3(.61319,.07021,.02062,.33951,.91634,.10957,.04737,.01345,.86961), B=mat3(1.70505,-.13026,-.02400,-.62179,1.14080,-.12897,-.08326,-.01055,1.15297);
         c=A*c; vec3 a=c*(2.51*c+.03), b=c*(2.43*c+.59)+.14; c=clamp(a/b,0.,1.); return clamp(B*c,0.,1.); }
       void main(){
-        vec2 uv=vUv;
+        vec2 at=vUv, dot_=gl_FragCoord.xy; bool blocks=pix>1.5; if(blocks){ dot_=floor(gl_FragCoord.xy/pix); at=(dot_+.5)*pix/uRes; } vec2 uv=at;
         if(wet>.001){ vec2 q=uv*vec2(uAsp,1.); vec4 n=texture(uNoise,vec3(q*1.4,uTime*.16)); uv+=(n.xy-.5)*.010*wet; }
         vec3 h; vec2 d=uv-center;
-        if(warp>.002){ h=vec3(0.); float j=h21(gl_FragCoord.xy)*.125; float r=dot(d,d);
+        if(warp>.002){ h=vec3(0.); float j=h21(dot_)*.125; float r=dot(d,d);
           for(int i=0;i<12;i++){ float k=(float(i)+j*8.)/12.*warp*.075*smoothstep(.02,.40,r); vec2 u=uv-d*k; h+=vec3(texture(uHdr,u-d*warp*.004*r).r,texture(uHdr,u).g,texture(uHdr,u+d*warp*.004*r).b); } h/=12.;
+        } else if(blocks){ // everything a block covers, evenly, so that what glides past goes on gliding
+          h=vec3(0.); float n=clamp(floor(pix*.5+.5),1.,4.), w=0.; for(float y=0.;y<n;y++) for(float x=0.;x<n;x++){ vec3 t=min(max(texture(uHdr,uv+((vec2(x,y)+.5)/n-.5)*pix/uRes).rgb,0.),vec3(60.)); float k=1./(1.+.5*max(t.r,max(t.g,t.b))); h+=t*k; w+=k; } h/=w;
         } else h=texture(uHdr,uv).rgb;
         h=min(max(h,0.),vec3(60.));
         h=mix(h,texture(uBl,uv).rgb*uBlN,bloom)+texture(uRy,uv).rgb*rays;
         h*=exposure; h+=flash*flashC;
         // the corners are darkened as light, before the film curve, so pale skies deepen instead of turning grey
-        vec2 vq=(vUv-.5)*vec2(min(uAsp,1.7),1.); float ve=vig*smoothstep(.25,1.05,length(vq)*1.12); h*=mix(vec3(1.),vec3(.86,.98,1.10),ve*.5); h*=1.-ve*.9;
+        vec2 vq=(at-.5)*vec2(min(uAsp,1.7),1.); float ve=vig*smoothstep(.25,1.05,length(vq)*1.12); h*=mix(vec3(1.),vec3(.86,.98,1.10),ve*.5); h*=1.-ve*.9;
         vec3 c=tone(h);
         c=pow(c,vec3(1./2.2));
         float l=dot(c,vec3(.25,.62,.13)); c=mix(vec3(l),c,sat_); c=(c-.5)*con+.5; c=c*gain+lift*(1.-c);
-        float n=h21(gl_FragCoord.xy+fract(uTime*7.13)*311.); c+=(n-.5)*(grain+1./255.);
+        if(blocks){
+          c=floor(clamp(c,0.,1.)*inks+.5+(weave(dot_)-.5)*.42)/inks;
+          if(boardOn>.5){ vec2 R=floor(uRes/pix), q=dot_-R+vec2(60.,56.), m=floor((dot_-floor(R*vec2(.5,.66)))*.5)+vec2(60.,6.); vec4 t=vec4(0.);
+            if(q.x>=0.&&q.y>=0.&&q.x<56.&&q.y<52.) t=texelFetch(board,ivec2(q)+ivec2(0,12),0); else if(m.x>=0.&&m.y>=0.&&m.x<120.&&m.y<12.) t=texelFetch(board,ivec2(m),0); c=mix(c,t.rgb,t.a); }
+          c*=1.-lines*step(pix-1.,mod(gl_FragCoord.y,pix));
+        } else { float n=h21(gl_FragCoord.xy+fract(uTime*7.13)*311.); c+=(n-.5)*(grain+1./255.); }
         const vec3 NIGHT=vec3(.043,.071,.188), GOLD=vec3(.941,.706,.298);
         if(iris<8.){ // one of the line's own hoops, closing on the train and opening on another world
           float q=length((vUv-irisC)*vec2(uAsp,1.)), e=q-iris, a=fwidth(q)+1e-5, on=smoothstep(0.,.14,iris), w=.020*on, x=clamp(e/max(w,1e-4),0.,1.);
           vec3 enamel=vec3(.965,.930,.865)*(.70+.30*sin(x*3.1416)), o=NIGHT+GOLD*on*.40*exp(-max(e-w,0.)*9.);
           o=mix(enamel,o,smoothstep(w-a,w+a,e)); o=mix(o,vec3(1.,.86,.55),on*(1.-smoothstep(w*.30-a,w*.30+a,e)));
           c=mix(o,c+GOLD*on*.45*exp(min(e,0.)*20.),(1.-smoothstep(-a,a,e))*step(1e-4,iris)); }
-        oCol=vec4(mix(c,NIGHT,fade),1.); }`, { uHdr: { value: null }, uBl: { value: null }, uRy: { value: null }, uBlN: { value: 1 / 7 }, exposure: p.exposure, bloom: p.bloom, vig: p.vig, warp: p.warp, sat_: p.sat, con: p.con, lift: p.lift, gain: p.gain, flash: p.flash, flashC: p.flashC, rays: p.rays, fade: p.fade, iris: p.iris, irisC: p.irisC, grain: p.grain, wet: p.wet, center: p.center, uAsp: { value: 1 }, uTime: G.uTime, uNoise: G.uNoise });
+        oCol=vec4(mix(c,NIGHT,fade),1.); }`, { uHdr: { value: null }, uBl: { value: null }, uRy: { value: null }, uBlN: { value: 1 / 7 }, exposure: p.exposure, bloom: p.bloom, vig: p.vig, warp: p.warp, sat_: p.sat, con: p.con, lift: p.lift, gain: p.gain, flash: p.flash, flashC: p.flashC, rays: p.rays, fade: p.fade, iris: p.iris, irisC: p.irisC, grain: p.grain, wet: p.wet, pix: p.pix, inks: p.inks, lines: p.lines, board: p.board, boardOn: p.boardOn, uRes: G.uRes, center: p.center, uAsp: { value: 1 }, uTime: G.uTime, uNoise: G.uNoise });
   }
   size(w, h, pr) {
     this.r.setPixelRatio(pr); this.r.setSize(w, h, false); const W = Math.max(2, Math.round(w * pr)), H = Math.max(2, Math.round(h * pr)); this.W = W; this.H = H; this.asp = w / h;
@@ -135,7 +146,7 @@ export class Engine {
   finish() {
     const D = this.mDown.uniforms, U = this.mUp.uniforms, b = this.bl; let src = this.hdr;
     for (let i = 0; i < b.length; i++) { D.uT.value = src.texture; D.uPxl.value.set(1 / src.width, 1 / src.height); D.uFirst.value = i ? 0 : 1; this.pass(this.mDown, b[i]); src = b[i]; }
-    if (this.post.rays.value > .001) { this.mRays.uniforms.uT.value = b[1].texture; this.pass(this.mRays, this.ry); }
+    if (this.post.rays.value > .001) { this.mRays.uniforms.uT.value = b[Math.min(1, b.length - 1)].texture; this.pass(this.mRays, this.ry); }
     for (let i = b.length - 1; i > 0; i--) { U.uT.value = b[i].texture; U.uPxl.value.set(1 / b[i].width, 1 / b[i].height); U.uK.value = 1; this.pass(this.mUp, b[i - 1]); }
     const F = this.mFinal.uniforms; F.uBlN.value = 1 / b.length; F.uHdr.value = this.hdr.texture; F.uBl.value = b[0].texture; F.uRy.value = this.ry.texture;
     this.pass(this.mFinal, null);

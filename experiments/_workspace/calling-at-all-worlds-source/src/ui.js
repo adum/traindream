@@ -40,8 +40,8 @@ export class UI {
     if (this.here !== here) { this.here = here; this.rows.forEach((b, i) => { if (i === here) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); b.querySelector('small').textContent = i === here ? 'You are here' : R.o.worlds[i].biome; }); }
     const line = g.k + ':' + R.route.shift; if (this.k !== line) { this.k = line; this.list.replaceChildren(...[0, 1, 2].map(i => { const li = document.createElement('li'); li.textContent = this.name(g.k + i).name; return li; })); this.list.append(this.mark); }
     const f = S < g.launch ? .40 * clamp((S - g.s0) / (g.launch - g.s0)) : .40 + .60 * clamp((S - g.launch) / (g.land - g.launch)); this.mark.style.transform = `translateY(${(f * 33).toFixed(1)}px)`;
-    // the sign goes up as the train settles onto each new world
-    if (this.shown !== g.k && !T && S < g.launch && (g.k === 0 ? this.t > .8 : S > g.s0 + 30)) { this.shown = g.k; const w = this.name(g.k); this.stop.querySelector('.sign').textContent = w.name; this.stop.querySelector('p').textContent = w.line; this.stop.classList.add('on'); this.until = this.t + 5.5; }
+    // the sign goes up as the train settles onto each new world, or, where a world has words of its own to show there, at a place and for a time it names
+    const down = S < g.launch, k = down ? g.k : g.k + 1, w = this.name(k), [from, secs] = w.greet || [30, 5.5]; if (this.shown !== k && !T && (down && k === 0 ? this.t > .8 : S - (down ? g.s0 : g.land) > from)) { this.shown = k; this.stop.querySelector('.sign').textContent = w.name; this.stop.querySelector('p').textContent = w.line; this.stop.classList.add('on'); this.until = this.t + secs; }
     if (this.until && this.t > this.until) { this.until = 0; this.stop.classList.remove('on'); }
     const off = S > g.launch - 480 || R.hurry; if (this.skip.disabled !== !!off) { this.skip.disabled = !!off; }
     const label = R.hurry ? 'Hurrying' : S > g.launch - 60 ? 'In flight' : S > g.launch - 480 ? 'Launching soon' : 'Skip to launch', el = this.skip.lastElementChild; if (el.textContent !== label) el.textContent = label;

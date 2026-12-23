@@ -38,7 +38,10 @@ function size(force) {
   const w = Math.max(1, innerWidth), h = Math.max(1, innerHeight), pr = Math.min(shot ? 2 : devicePixelRatio || 1, preview ? 1.5 : 2, Math.sqrt(view.area / (w * h)));
   if (!force && w === view.w && h === view.h && Math.abs(pr - view.pr) < .01) return; Object.assign(view, { w, h, pr }); ride.eng.size(w, h, pr);
 }
-addEventListener('resize', () => { size(); if (ride.cam) ride.cam.need = 0; }); size(true); // and the lens refits at once
+const fit = () => { const { w, h } = view; size(); if (ride.cam && (w !== view.w || h !== view.h)) ride.cam.need = 0; }; // and the lens refits at once
+addEventListener('resize', fit); size(true);
+// On a busy page a frame can be without a size when its script starts, and it is not told when it gets one. So the picture itself is watched as well
+if ('ResizeObserver' in window) new ResizeObserver(fit).observe(canvas);
 const gov = { slow: 0, easy: 0, wait: 4, cuts: 0, frames: 0, sum: 0 };
 function govern(dt) {
   if (shot || dt > .2) return; gov.wait -= dt; gov.frames++; gov.sum += dt; if (gov.frames < 45) return; const ms = gov.sum / gov.frames * 1000, gpu = ride.eng.gpuMs; gov.frames = gov.sum = 0; if (gov.wait > 0) return;

@@ -9,7 +9,7 @@ uniform mat4 modelMatrix; uniform mat4 viewMatrix; uniform mat4 projectionMatrix
 const OUT = `layout(location=0) out highp vec4 oCol;
 `;
 const shared = (...names) => Object.fromEntries(names.map(n => [n, G[n]]));
-const LIT = ['uNoise', 'uTime', 'uShA', 'uShB', 'uShMA', 'uShMB', 'uShP', 'uUp', 'uL0a', 'uL0b', 'uL0c', 'uL1p', 'uL1c', 'uHp', 'uHd', 'uHc', 'uSeaS', 'uSeaC', 'uCaus', 'uCausX', 'uCausZ', 'uHall', 'uHallB', 'uHallL', 'uHallM', 'uHallC'];
+const LIT = ['uNoise', 'uTime', 'uShA', 'uShB', 'uShMA', 'uShMB', 'uShP', 'uUp', 'uL0a', 'uL0b', 'uL0c', 'uL1p', 'uL1c', 'uHp', 'uHd', 'uHc', 'uSeaS', 'uSeaC', 'uCaus', 'uCausX', 'uCausZ', 'uHall', 'uHallB', 'uHallL', 'uHallM', 'uHallC', 'uJam', 'uJamC', 'uJamT'];
 
 const BUMP = `
 vec3 bumpN(vec3 P,vec3 N,float h){ vec3 dx=dFdx(P),dy=dFdy(P); float hx=dFdx(h),hy=dFdy(h); vec3 r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); vec3 g=sign(det)*(hx*r1+hy*r2); return normalize(abs(det)*N-g+N*1e-9); }
@@ -24,6 +24,9 @@ in vec4 iPos; in vec4 iRot; in vec4 iTint; in vec4 iMisc;
 uniform float uTime; uniform vec4 uWind;
 uniform vec4 uProp;   // sway amount, -, -, -
 out vec3 vP; out vec3 vN; out vec3 vO; out vec4 vC; out vec4 vM; out vec2 vI;
+#ifdef INSIDE
+flat out vec3 vE; // where the viewer is, in the axes and the measure of this copy: what is inside it can be drawn on its skin
+#endif
 ${QUAT}
 USERVS
 void main(){
@@ -38,6 +41,9 @@ void main(){
   float dist=length((modelMatrix*vec4(iPos.xyz,1.)).xyz);
   float keep=1.-smoothstep(iMisc.z*.78,iMisc.z,dist);
   p=qrot(iRot,p*iPos.w*keep); n=qrot(iRot,n);
+#ifdef INSIDE
+  vE=qrot(vec4(-iRot.xyz,iRot.w),-(transpose(mat3(modelMatrix))*(modelMatrix*vec4(iPos.xyz,1.)).xyz))/max(iPos.w,1e-4); vE.y/=iMisc.x;
+#endif
   float f=aMat.w*uProp.x*iPos.w;
   if(f>0.){ float g=uTime*uWind.w; vec3 q=iPos.xyz+p; float a=sin(g*1.3+dot(q,vec3(.043,.031,.051))+phase*.35)+.5*sin(g*2.9+phase+dot(q,vec3(.13,.11,.17))); p+=uWind.xyz*f*(a*.5+.35); }
   p+=iPos.xyz;
@@ -52,6 +58,9 @@ void main(){
 }`;
 const PROP_FS = `
 in vec3 vP; in vec3 vN; in vec3 vO; in vec4 vC; in vec4 vM; in vec2 vI;
+#ifdef INSIDE
+flat in vec3 vE;
+#endif
 uniform vec4 uLook;  // grain amount, grain scale, rim, glow gain
 #ifdef SHOW
 uniform float uShow;
@@ -85,7 +94,7 @@ void main(){
   vec3 V=-normalize(vP); float r=pow(1.-max(dot(N,V),0.),3.); c+=r*uLook.z*uAmbSky*(.4+s.alb)*s.ao;
 #endif
 #ifdef GLAZE
-  vec3 c0=c;
+  vec3 c0=uJam.x>0.?jam(c,vP):c;
 #endif
 #ifdef ADD
   c*=1.-airFog(uAir,vP).a;
@@ -105,7 +114,7 @@ void main(){
 const windOn = o => o.sway ?? (/aMat\.w/.test(o.anim || '') ? 0 : 1);
 
 export function propMaterial(env, o = {}) {
-  const d = {}; if (o.inst) d.INST = 1; if (o.double) d.DOUBLE = 1; if (o.onTrain) d.ON_TRAIN = 1; if (o.noShadow) d.NO_SHADOW = 1; if (o.anim) d.ANIM = 1; if (o.user) d.USER = 1; if (o.noHaze) d.NO_HAZE = 1; if (o.rim !== 0) d.RIM = 1; if (o.additive) d.ADD = 1; if (o.show) d.SHOW = 1; if (o.glaze) d.GLAZE = 1; if (o.noHall) d.NO_HALL = 1; if (o.runs) d.RUNS = 1; if (o.thin) d.THIN = 1;
+  const d = {}; if (o.inst) d.INST = 1; if (o.double) d.DOUBLE = 1; if (o.onTrain) d.ON_TRAIN = 1; if (o.noShadow) d.NO_SHADOW = 1; if (o.anim) d.ANIM = 1; if (o.user) d.USER = 1; if (o.noHaze) d.NO_HAZE = 1; if (o.rim !== 0) d.RIM = 1; if (o.additive) d.ADD = 1; if (o.show) d.SHOW = 1; if (o.glaze) d.GLAZE = 1; if (o.noHall) d.NO_HALL = 1; if (o.runs) d.RUNS = 1; if (o.thin) d.THIN = 1; if (o.inside) d.INSIDE = 1;
   const m = raw({
     defines: d,
     uniforms: { ...shared(...LIT, 'uWind'), ...env.u, uProp: { value: new THREE.Vector4(windOn(o), 0, 0, 0) }, uLook: { value: new THREE.Vector4(o.grain ?? 0.22, o.grainScale ?? 0.17, o.rim ?? 0.5, o.glowGain ?? 1) }, ...(o.show ? { uShow: o.show } : {}), ...(o.uniforms || {}) },

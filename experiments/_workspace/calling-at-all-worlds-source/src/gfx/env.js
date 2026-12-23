@@ -16,7 +16,9 @@ export const G = {
   uPath: { value: null }, uPathI: { value: new THREE.Vector4(0, 4, 8192, 0) }, uPathO: { value: V() },
   uSeaS: { value: new THREE.Vector4(0, 0, 0, 0) }, uCaus: { value: new THREE.Vector4(0, .06, 0, 0) }, uCausX: { value: V(1, 0, 0) }, uCausZ: { value: V(0, 0, 1) }, uSeaC: { value: V(.02, .16, .24) },
   uHall: { value: new THREE.Vector4(0, 0, 1, 0) }, uHallB: { value: new THREE.Vector4(0, 3600, 6, 0) }, uHallL: { value: V(0, 1, 0) }, uHallM: { value: new THREE.Matrix3() }, uHallC: { value: V() }, // the roofs of a great station overhead: see hallLight
-  uPx: { value: 0.001 }, uRes: { value: new THREE.Vector2(1, 1) }, uCamA: { value: 0 }
+  uJam: { value: new THREE.Vector4(0, 0, 1, 20) }, uJamC: { value: V() }, uJamT: { value: V(1, 0, 0) }, // the inside of something see-through that has the line running through it: see jam
+  uPx: { value: 0.001 }, uDots: { value: 1 }, // how many real pixels wide a dot of the picture is: see Ride.blocks
+  uRes: { value: new THREE.Vector2(1, 1) }, uCamA: { value: 0 }
 };
 
 export const airUniform = () => ({ c: V(0, -3000, 0), R: 3000, H: 70, dens: 1.6, fogK: 1 / 1500, zen: V(), mid: V(), hor: V(), glow: V(), far: V(), sun: V(0, 1, 0), glowPow: 20, horW: 3, night: 0.05, fogMax: 0.97, edge: 0 });
