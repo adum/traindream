@@ -54,8 +54,8 @@ export default {
     g.emi=e; g.alb=alb; g.nrm=(b.xyw-.5)*.10*wet+(b.yxw-.5)*.12*(1.-wet); }`,
   *models() {
     for (let k = 0; k < 5; k++) yield { ['tw' + k]: { geo: tower(k), kind: 'facade', user: FACADE, grain: .1, rim: .25, shadowAt: 60 } };
-    yield { sign: { geo: sign(), kind: 'glyph', user: GLYPH, rim: 0, shadow: false }, board: { geo: board(), kind: 'screen', user: SCREEN, rim: 0, shadow: false }, stream: { geo: stream(), kind: 'flow', anim: FLOW, r: 200, shadow: false, rim: 0 }, holo: { geo: holo(), kind: 'holo', anim: HOLO, user: HOLOF, additive: true, double: true, rim: 0, noHaze: false, shadow: false, order: 20 } };
-    yield { gantry: { geo: gantry(), shadowAt: 160 }, deck: { geo: deck(), shadowAt: 200 }, pylon: { geo: pylon(), shadowAt: 200 } };
+    yield { sign: { geo: sign(), kind: 'glyph', user: GLYPH, rim: 0, shadow: false } }; yield { board: { geo: board(), kind: 'screen', user: SCREEN, rim: 0, shadow: false } }; yield { stream: { geo: stream(), kind: 'flow', anim: FLOW, r: 200, shadow: false, rim: 0 } }; yield { holo: { geo: holo(), kind: 'holo', anim: HOLO, user: HOLOF, additive: true, double: true, rim: 0, noHaze: false, shadow: false, order: 20 } };
+    yield { gantry: { geo: gantry(), shadowAt: 160 } }; yield { deck: { geo: deck(), shadowAt: 200 } }; yield { pylon: { geo: pylon(), shadowAt: 200 } };
   },
   *scatter(A) {
     const { rng, planet: P, s0, s1 } = A, L = P.site, den = P.q.density; let c = 0; for (let i = Math.ceil(s0 / 12); i * 12 < s1; i++) { const s = i * 12; if (s > -20 && s < P.ride + 20) { A.onLine('deck', s + 6, 0, 0); if (i % 2 === 0) { const dr = A.H(s) - 1.9 - A.h(s, A.L(s)) + 1; A.onLine('pylon', s, 0, -1.9 - dr, { sy: dr / 10 }); } if (i % 16 === 5) A.onLine('gantry', s, 0, -0.7); } } yield;

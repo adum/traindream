@@ -1,7 +1,7 @@
 // Photographs every planet from orbit with the ride's own renderer and writes src/portraits.js, the pictures in the biome picker.
 // Only needed when a world changes: node build.mjs, node portraits.mjs, node build.mjs. Uses the gallery's own Playwright and Chrome.
 import { createServer } from 'node:http'; import { readFile, writeFile } from 'node:fs/promises'; import { createRequire } from 'node:module';
-const { chromium } = createRequire(new URL('../../../tools/journey-runner/package.json', import.meta.url))('playwright'), entry = new URL('../../calling-at-all-worlds/', import.meta.url), WORLDS = 12, SIZE = 104;
+const { chromium } = createRequire(new URL('../../../tools/journey-runner/package.json', import.meta.url))('playwright'), entry = new URL('../../calling-at-all-worlds/', import.meta.url), WORLDS = 13, SIZE = 104;
 const server = createServer(async (q, r) => { const name = new URL(q.url, 'http://x').pathname.slice(1) || 'index.html'; try { const body = await readFile(new URL(name, entry)); r.writeHead(200, { 'Content-Type': name.endsWith('.js') ? 'text/javascript' : 'text/html' }); r.end(body); } catch { r.writeHead(404); r.end(); } }); await new Promise(k => server.listen(0, '127.0.0.1', k));
 const browser = await chromium.launch({ channel: 'chrome', args: ['--ignore-gpu-blocklist', '--enable-gpu'] });
 

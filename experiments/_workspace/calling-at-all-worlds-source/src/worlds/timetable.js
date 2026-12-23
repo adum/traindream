@@ -3,7 +3,7 @@ import { propDepth, raw, VS_HEAD, OUT, shared } from '../gfx/materials.js';
 import { PREC, NOISE } from '../gfx/glsl.js';
 import { G } from '../gfx/env.js';
 import { Glows, Puffs } from '../gfx/particles.js';
-import { V, copies, mesh, group, facing } from '../meet/tools.js';
+import { V, copies, mesh, group, facing, like } from '../meet/tools.js';
 import { clamp, lerp, sstep, sstep5, smin, smax, Rng, TAU, PI } from '../lib/math.js';
 import { DOME, CLOCK, TOWER, NAVE, FOOT, DECK, FLOOR } from './stationkit.js';
 import { ENGINES, LONG } from './stationstock.js';
@@ -34,11 +34,10 @@ export class Timetable {
   at(s, t, h) { return this.P.pos(s, t, h).sub(this.org); }
   face(s, t, yaw = 0) { const a = this.P.axes(s, t), q = new Q().setFromRotationMatrix(M.makeBasis(a.f, a.up, a.r)); return yaw ? q.multiply(about(Y, yaw)) : q; }
   set(name, n, moving, s0, s1, reach = 3400) {
-    const P = this.P, d = P.models[name], g = copies(d.geo, n, moving), m = mesh(g, P.propMat(d), d.order || 0); this.g.add(m); let x = null; if (d.shadow !== false) { let h = g; if (d.far) { h = this.like(g, d.far); this.spare.push(h); } x = mesh(h, propDepth(true, d, P)); x.layers.set(1); this.g.add(x); }
+    const P = this.P, d = P.models[name], g = copies(d.geo, n, moving), m = mesh(g, P.propMat(d), d.order || 0); this.g.add(m); let x = null; if (d.shadow !== false) { let h = g; if (d.far) { h = like(g, d.far); this.spare.push(h); } x = mesh(h, propDepth(true, d, P)); x.layers.set(1); this.g.add(x); }
     for (let i = 0; i < n; i++) g.put(i, HIDE, 0, NONE); g.see = sp => { m.visible = sp > s0 - reach && sp < s1 + (reach < 3400 ? 130 : 700); if (x) x.visible = sp > s0 - 430 && sp < s1 + 110; }; this.all.push(g); return g;
   }
   spare = [];
-  like(g, geo) { const h = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'aCol', 'aMat']) h.setAttribute(k, geo.getAttribute(k)); for (const k of ['iPos', 'iRot', 'iTint', 'iMisc']) h.setAttribute(k, g.getAttribute(k)); h.setIndex(geo.index); h.instanceCount = g.instanceCount; h.free = () => { for (const k of ['position', 'normal', 'aCol', 'aMat', 'iPos', 'iRot', 'iTint', 'iMisc']) h.deleteAttribute(k); h.setIndex(null); h.dispose(); }; return h; } // the same copies of another model
   // The roofs in the way of the sun, for whatever is lit under them. Called before anything is drawn while this is the nearest world
   overhead(C) { const { P, S } = this; G.uHall.value.set(1, S.a, S.b, S.c); G.uHallB.value.set(S.amp, P.R, FLOOR, 0); G.uHallL.value.copy(P.env.keyL); G.uHallM.value.setFromMatrix4(M2.makeRotationFromQuaternion(_q.copy(P.quat).invert())); G.uHallC.value.copy(P.center).sub(C); }
   // Sunbeams in the smoke: one curved sheet to a bay, from the glass down the way the light falls

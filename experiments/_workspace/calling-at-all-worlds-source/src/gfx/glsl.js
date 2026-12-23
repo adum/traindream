@@ -142,7 +142,12 @@ float hallLight(vec3 P,float soft){
   return 0.; }
 vec3 shade(Surf s,vec3 P){
   vec3 V=-normalize(P); float nv=clamp(dot(s.N,V),.02,1.), raw=dot(s.N,uKeyDir), nl=max(raw,0.);
+  
+#ifdef THIN
+  float sh=shadowAt(P+uKeyDir*.20,raw<0.?-s.N:s.N,abs(raw)); // light that comes through a petal has not been stopped by the petal
+#else
   float sh=(nl>0.||s.trans>0.)?shadowAt(P,s.N,nl):0.;
+#endif
 #ifndef NO_HALL
   if(uHall.x>0.&&sh>0.) sh*=mix(1.,hallLight(P,0.),uHall.x);
 #endif

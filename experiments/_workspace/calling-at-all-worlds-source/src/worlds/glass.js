@@ -31,8 +31,8 @@ export default {
   mask(s, t, h, P, m) { m[0] = 0; },
   ground: `void ground(vec3 p,vec4 st,vec4 m,vec3 n,vec3 up,float slope,float dist,inout Gnd g){ vec4 a=nz(p*.02),b=nz(p*.15); g.alb=mix(vec3(.62,.44,.36),vec3(.80,.62,.48),a.x*.7+b.x*.4); g.alb=mix(g.alb,mix(vec3(.20,.24,.12),vec3(.34,.36,.18),b.x),smoothstep(5.,14.,st.w)); g.rough=.9; g.nrm=(b.xyw-.5)*.4; }`,
   *models() {
-    yield { frame: { geo: frame(), kind: 'gold', grain: .06, shadowAt: 400 } }; for (let k = 0; k < 3; k++) yield { ['door' + k]: { geo: door([0.7, 1.4, 2.2][k]), kind: 'door', shadowAt: 200 }, ['isle' + k]: { geo: isle(new Rng(4 + k), k), kind: 'isle', user: LEAF, shadowAt: 300 }, ['sail' + k]: { geo: sail(new Rng(k * 3 + 1)), kind: 'boat', anim: FLOATY, shadowAt: 200 } };
-    yield { lamp: { geo: lamp(), shadowAt: 120 }, fla0: { geo: flamingo(new Rng(3)), shadowAt: 120 }, fla1: { geo: flamingo(new Rng(8)), shadowAt: 120 }, float: { geo: float_(), kind: 'boat', shadow: false }, balloon: { geo: balloon(), kind: 'bal', anim: BOB, shadowAt: 200 } };
+    yield { frame: { geo: frame(), kind: 'gold', grain: .06, shadowAt: 400 } }; for (let k = 0; k < 3; k++) { yield { ['door' + k]: { geo: door([0.7, 1.4, 2.2][k]), kind: 'door', shadowAt: 200 } }; yield { ['isle' + k]: { geo: isle(new Rng(4 + k), k), kind: 'isle', user: LEAF, shadowAt: 300 } }; yield { ['sail' + k]: { geo: sail(new Rng(k * 3 + 1)), kind: 'boat', anim: FLOATY, shadowAt: 200 } }; }
+    yield { lamp: { geo: lamp(), shadowAt: 120 } }; yield { fla0: { geo: flamingo(new Rng(3)), shadowAt: 120 } }; yield { fla1: { geo: flamingo(new Rng(8)), shadowAt: 120 } }; yield { float: { geo: float_(), kind: 'boat', shadow: false } }; yield { balloon: { geo: balloon(), kind: 'bal', anim: BOB, shadowAt: 200 } };
   },
   *scatter(A) {
     const { rng, planet: P, s0, s1 } = A, L = P.site; for (let k = -3; k <= 3; k++) { const s = L.frames + k * 44; if (s >= s0 && s < s1) A.onLine('frame', s, 0, -3, { scale: 1, yaw: 0.10 * Math.sin(k * 2) }); }

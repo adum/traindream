@@ -37,9 +37,10 @@ export class Ride {
   // far mesh, then models, then shaders: everything a world needs before the train gets there
   *getReady(p) { yield* p.buildFar(); p.farBuilt = true; if (!p.models) yield* p.prepare(); yield; this.warm(p); }
   warm(p) {
-    this.makeMotes(p); const g = new THREE.Group(), geo = this.warmGeo ||= new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); for (const m of [...p.materials(), ...(p.motes || []).map(m => m.mesh.material)]) g.add(new THREE.Mesh(geo, m)); p.far.traverse(o => { if (o.material) g.add(new THREE.Mesh(geo, o.material)); });
-    return this.eng.r.compileAsync(g, this.eng.cam, this.eng.near).then(() => { p.warm = true; }, () => { p.warm = true; });
+    this.makeMotes(p); const all = new Set([...p.materials(), ...(p.motes || []).map(m => m.mesh.material)]), geo = this.warmGeo ||= new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3)); p.far.traverse(o => { if (o.material) all.add(o.material); });
+    const done = () => { p.warm = true; }; return this.eng.brew([...all].map(m => new THREE.Mesh(geo, m)), this.eng.cam, this.eng.near, () => this.hidden(), () => p.disposed).then(done, done);
   }
+  hidden() { return !this.ready || this.trip?.at === 'lay' || this.S > this.leg?.launch; } // behind the loading screen or a closed ring; and with the train already off the ground there is no time to lose
   makeMotes(p) { const cfg = p.world.motes; if (!cfg || p.motes) return; p.motes = cfg.map(o => { const m = new Motes({ ...o, n: Math.round(o.n * (this.q.motes ?? 1)) }); m.mesh.visible = false; this.eng.near.add(m.mesh); return m; }); const a = p.axes(p.ride * .5, 0); p.mAx = [a.f, a.up, a.r]; }
   // paces to go before the launch (negative) or metres since it, and paces since the last landing
   get toL() { const x = this.S - this.leg.launch; return x < 0 ? x * PACE : x; }
@@ -175,7 +176,7 @@ export class Ride {
     const D = this.wet ? null : W.clouds; u.uDeckOn.value = D ? 1 : 0; if (D) { u.uDeck.value.set(D.alt, D.cover, D.soft, D.drift); u.uDeckC.value.set(...D.col); u.uDeckK.value.copy(near.env.u.uKeyCol.value); u.uDeckS.value.copy(near.env.u.uAmbSky.value); u.uPri.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(near.quat)).transpose(); }
     for (const [p, o] of [[A, B], [B, A]]) if (p.farMat) { p.farMat.uniforms.uFore.value = o.env.air; p.farMat.uniforms.uForeOn.value = p === near ? 0 : 1; }
     // moons, aurora and the colour of the nebula
-    const mo = near.env.moons, wn = Math.max(wA, wB); u.uMoonK.value = this.wet ? 0 : wn; u.uHome.value = mo.findIndex(m => m.home); for (let i = 0; i < 3; i++) { const m = mo[i]; if (m) { const d = m.d.clone().applyQuaternion(near.quat); u.uMoon.value[i].set(d.x, d.y, d.z, m.r); u.uMoonC.value[i].copy(m.c); } else u.uMoon.value[i].w = 0; }
+    const mo = near.env.moons, wn = Math.max(wA, wB); u.uMoonK.value = this.wet ? 0 : wn; u.uHome.value = mo.findIndex(m => m.home); u.uEye.value = mo.findIndex(m => m.eye); for (let i = 0; i < 3; i++) { const m = mo[i]; if (m) { const d = m.d.clone().applyQuaternion(near.quat); u.uMoon.value[i].set(d.x, d.y, d.z, m.r); u.uMoonC.value[i].copy(m.c); } else u.uMoon.value[i].w = 0; }
     const au = W.aurora; u.uAur.value = au ? wn * (au.i ?? 1) : 0; if (au) { u.uAurA.value.set(...au.a); u.uAurB.value.set(...au.b); u.uPri.value.setFromMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(near.quat)).transpose(); }
     const nA = g.meet.neb, nB = (this.route.legs[g.k + 1] || g).meet.neb, nk = sstep(g.approach, g.land, this.S), nw = lerp(1, W.nebula ?? 1, wn); u.uNebA.value.set(...nA[0].map((x, i) => lerp(x, nB[0][i], nk) * nw)); u.uNebB.value.set(...nA[1].map((x, i) => lerp(x, nB[1][i], nk) * nw));
     this.motes(C, dt); this.train.update(dt, st, C); this.gates.update(this.time, C); this.track.update(this.S, this.camS, this.v); this.track.group.updateMatrixWorld(true);

@@ -1,5 +1,6 @@
 import hay from './hay.js';
 import cap from './cap.js';
+import odd from './odd.js';
 import station from './station.js';
 import moon from './moon.js';
 import bones from './bones.js';
@@ -12,4 +13,4 @@ import kiln from './kiln.js';
 import glass from './glass.js';
 
 // Bright worlds and dark ones take turns.
-export const WORLDS = [hay, cap, station, moon, bones, fathom, fall, city, fold, hush, glass, kiln];
+export const WORLDS = [hay, cap, odd, station, moon, bones, fathom, fall, city, fold, hush, glass, kiln];

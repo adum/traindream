@@ -12,9 +12,9 @@ export class Engine {
   constructor(canvas, q) {
     this.q = q;
     const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, depth: false, stencil: false, powerPreference: 'high-performance', preserveDrawingBuffer: !!q.keep });
-    r.autoClear = false; r.info.autoReset = false; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = false; r.sortObjects = true; r.debug.checkShaderErrors = !!q.keep;
+    this.brewing = 0; r.autoClear = false; r.info.autoReset = false; r.outputColorSpace = THREE.LinearSRGBColorSpace; r.toneMapping = THREE.NoToneMapping; r.shadowMap.enabled = false; r.sortObjects = true; r.debug.checkShaderErrors = !!q.keep;
     this.far = new THREE.Scene(); this.near = new THREE.Scene(); this.far.matrixWorldAutoUpdate = this.near.matrixWorldAutoUpdate = false;
-    this.cam = new THREE.PerspectiveCamera(50, 1, 0.4, 5200); this.cam.matrixAutoUpdate = false; this.cam.layers.enable(2); this.camFar = this.cam.clone(); this.camFar.near = 40; this.camFar.far = 90000;
+    this.cam = new THREE.PerspectiveCamera(50, 1, 0.4, 5200); this.cam.matrixAutoUpdate = false; this.cam.layers.enable(2); this.cam.layers.enable(3); this.camFar = this.cam.clone(); this.camFar.near = 40; this.camFar.far = 90000;
     this.fs = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), null); this.fs.frustumCulled = false;
     this.fsScene = new THREE.Scene(); this.fsScene.add(this.fs); this.fsCam = new THREE.Camera();
     // shadows: a tight map around the train and a wide one for the countryside
@@ -89,6 +89,16 @@ export class Engine {
       c.projectionMatrix.premultiply(F); c.projectionMatrixInverse.copy(c.projectionMatrix).invert(); return c; };
     const cn = set(this.cam, 'camM', true), cf = set(this.camFar, 'camMF', false), keep = sky.value.clone(), Rl = R.clone().setPosition(0, 0, 0); sky.value.premultiply(Rl).multiply(F);
     r.setRenderTarget(t); r.setClearColor(0, 1); r.clear(true, true, false); r.render(this.far, cf); r.clearDepth(); r.render(this.near, cn); sky.value.copy(keep); return t;
+  }
+  // Shaders must be ready before anything is drawn with them, and making them is heavy work. A whole world's worth at once would take the
+  // processor away from the ride, so while anybody is watching only two are being made at any time. `rush` says when nobody is, `gone` when they are no longer wanted
+  async brew(list, cam, scene, rush, gone) {
+    const nap = () => new Promise(k => setTimeout(k, 8)), work = async () => {
+      while (list.length && !gone()) {
+        const all = rush(); if (this.brewing > 1 && !all) { await nap(); continue; }
+        this.brewing++; try { await Promise.all(list.splice(0, all ? list.length : 1).map(o => this.r.compileAsync(o, cam, scene))); } finally { this.brewing--; } if (!all) await nap();
+      }
+    }; await Promise.all([work(), work()]);
   }
   warm() { const g = new THREE.Scene(); for (const m of [this.mDown, this.mUp, this.mRays, this.mFinal]) g.add(new THREE.Mesh(this.fs.geometry, m)); return this.r.compileAsync(g, this.fsCam); }
   pass(m, t, clear) { this.fs.material = m; this.r.setRenderTarget(t); this.r.render(this.fsScene, this.fsCam); }

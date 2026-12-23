@@ -105,7 +105,7 @@ void main(){
 const windOn = o => o.sway ?? (/aMat\.w/.test(o.anim || '') ? 0 : 1);
 
 export function propMaterial(env, o = {}) {
-  const d = {}; if (o.inst) d.INST = 1; if (o.double) d.DOUBLE = 1; if (o.onTrain) d.ON_TRAIN = 1; if (o.noShadow) d.NO_SHADOW = 1; if (o.anim) d.ANIM = 1; if (o.user) d.USER = 1; if (o.noHaze) d.NO_HAZE = 1; if (o.rim !== 0) d.RIM = 1; if (o.additive) d.ADD = 1; if (o.show) d.SHOW = 1; if (o.glaze) d.GLAZE = 1; if (o.noHall) d.NO_HALL = 1; if (o.runs) d.RUNS = 1;
+  const d = {}; if (o.inst) d.INST = 1; if (o.double) d.DOUBLE = 1; if (o.onTrain) d.ON_TRAIN = 1; if (o.noShadow) d.NO_SHADOW = 1; if (o.anim) d.ANIM = 1; if (o.user) d.USER = 1; if (o.noHaze) d.NO_HAZE = 1; if (o.rim !== 0) d.RIM = 1; if (o.additive) d.ADD = 1; if (o.show) d.SHOW = 1; if (o.glaze) d.GLAZE = 1; if (o.noHall) d.NO_HALL = 1; if (o.runs) d.RUNS = 1; if (o.thin) d.THIN = 1;
   const m = raw({
     defines: d,
     uniforms: { ...shared(...LIT, 'uWind'), ...env.u, uProp: { value: new THREE.Vector4(windOn(o), 0, 0, 0) }, uLook: { value: new THREE.Vector4(o.grain ?? 0.22, o.grainScale ?? 0.17, o.rim ?? 0.5, o.glowGain ?? 1) }, ...(o.show ? { uShow: o.show } : {}), ...(o.uniforms || {}) },

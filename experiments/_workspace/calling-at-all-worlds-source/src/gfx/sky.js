@@ -12,7 +12,7 @@ export class Sky {
     this.u = {
       ...shared('uNoise', 'uTime'), uInv: { value: new THREE.Matrix4() }, uA: { value: airUniform() }, uB: { value: airUniform() }, uOnB: { value: 0 }, uOnA: { value: 1 },
       uSunD: { value: V(0, 1, 0) }, uSunC: { value: new THREE.Vector4(1, 1, 1, .9995) }, uStar: { value: 1 }, uNebA: { value: V(.1, .02, .16) }, uNebB: { value: V(.01, .08, .14) }, uNebR: { value: new THREE.Matrix3() },
-      uMoon: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uMoonC: { value: [V(), V(), V()] }, uMoonK: { value: 1 }, uHome: { value: -1 },
+      uMoon: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uMoonC: { value: [V(), V(), V()] }, uMoonK: { value: 1 }, uHome: { value: -1 }, uEye: { value: -1 },
       uDeck: { value: new THREE.Vector4(300, .4, .2, .0004) }, uDeckOn: { value: 0 }, uDeckC: { value: V(1, 1, 1) }, uDeckK: { value: V() }, uDeckS: { value: V() }, uPri: { value: new THREE.Matrix3() }, uPx: G.uPx, uAur: { value: 0 }, uAurA: { value: V(.1, .9, .5) }, uAurB: { value: V(.5, .2, .9) }
     };
     const m = raw({
@@ -38,7 +38,17 @@ export class Sky {
       uniform int uHome; vec3 home(vec3 N,float l,float e){ float t=uTime*.010, c=cos(t), s=sin(t); vec3 n=vec3(c*N.x-s*N.z,N.y,s*N.x+c*N.z); vec4 a=nz(n*.13+.23), b=nz(n*.36+a.xyz*.10+.4), d=nz(n*1.1+b.xyz*.08); float h=a.x*.62+b.y*.30+d.x*.12, land=smoothstep(.520,.545,h), k=abs(n.y)+.14*(d.x-.5);
         vec3 g=mix(vec3(.006,.030,.135),vec3(.015,.150,.290),smoothstep(.42,.53,h)); g=mix(g,mix(vec3(.075,.170,.035),vec3(.46,.33,.15),smoothstep(.40,.60,b.z+.12*(1.-k))),land); g=mix(g,vec3(.82,.88,.94),smoothstep(.80,.86,k)); float w=smoothstep(.50,.74,nz(n*vec3(.20,.46,.20)+b.xyz*.12+uTime*.0006).w*.66+nz(n*vec3(.7,1.3,.7)+b.yzx*.2).w*.42); g=mix(g,vec3(.93,.95,1.),w*.92);
         vec3 o=g*(l*1.55+.006)+vec3(1.,.66,.28)*land*(1.-w)*smoothstep(.62,.80,d.y)*smoothstep(.10,.0,l)*.10; return mix(o,vec3(.16,.42,1.)*(l*1.5+.01),.75*pow(e,7.)); }
-      void main(){
+      // A giant planet by day, banded like marble, with one great storm on it that looks remarkably like an eye. It looks about, and now and then it blinks.
+      // q: place on its disc, right and up. Returns its colour, and how much of the sky it covers
+      uniform int uEye; vec4 giant(vec2 q,float lit){
+        const float c=.940, s=.342; q=vec2(c*q.x+s*q.y,c*q.y-s*q.x); float z=sqrt(max(1.-dot(q,q),0.)), lat=asin(clamp(q.y,-1.,1.)), lon=atan(q.x,z)+uTime*.004; vec4 a=nz(vec3(lon*.22,lat*.30,.31)), b=nz(vec3(lon*.6+a.x*.4,lat*1.5,.67));
+        vec2 e=(q-vec2(-.06,-.13))/vec2(.43,.30); float r=length(e), y=lat+(a.y-.5)*.10+(b.x-.5)*.05; y+=.10*sign(e.y)*exp(-pow(max(r-1.,0.)*2.2,2.))*(1.-min(abs(e.x)*.8,1.)); // the bands part to go round it
+        float k=nz(vec3(.13,y*1.15,.42)).x*.6+nz(vec3(.71,y*3.3,.18)).y*.4; vec3 g=mix(vec3(.92,.66,.46),vec3(1.,.95,.78),smoothstep(.34,.60,k)); g=mix(g,vec3(.62,.80,.70),smoothstep(.60,.72,k)*.8); g*=.90+.22*b.w;
+        float t=mod(uTime,11.), shut=smoothstep(.0,.22,t)*(1.-smoothstep(.34,.70,t)), lid=1.-shut, oy=e.y/max(lid,.02); float in1=smoothstep(1.02,.94,length(vec2(e.x,oy)));
+        vec2 look=vec2(.20*sin(uTime*.23)+.10*sin(uTime*.61),.10*sin(uTime*.17)); vec2 i=(e-look)*vec2(1.43,1.); float ri=length(i), an=atan(i.y,i.x); vec4 w=nz(vec3(cos(an+ri*3.-uTime*.05)*.5,sin(an+ri*3.-uTime*.05)*.5,ri*.22));
+        vec3 eye=mix(vec3(1.,.97,.88),vec3(.97,.78,.62),smoothstep(.55,1.,r)); vec3 iris=mix(vec3(.10,.46,.44),vec3(.86,.62,.18),smoothstep(.30,.62,ri+(w.x-.5)*.22)); iris*=.72+.6*w.y; eye=mix(eye,iris,smoothstep(.76,.70,ri)); eye=mix(eye,vec3(.05,.08,.12),max(smoothstep(.34,.29,ri),smoothstep(.09,.0,abs(ri-.73))*.6)); eye=mix(eye,vec3(1.),smoothstep(.12,.08,length(i-vec2(-.18,.24))));
+        g=mix(g,mix(g*.80,vec3(.82,.50,.38),.5),smoothstep(1.22,1.,r)*(1.-smoothstep(1.,.9,r))*.8+shut*smoothstep(1.,.9,r)*.6); g=mix(g,eye,in1*step(.03,lid)); return vec4(g*(.55+.5*lit),.42+.44*lit); }
+      void main(){ vec4 late=vec4(0.);
         vec3 rd=normalize(vR), nd=uNebR*rd, col=vec3(0.);
         vec4 a=uOnA>.001?airRay(uA,rd)*uOnA:vec4(0.), b=uOnB>.001?airRay(uB,rd)*uOnB:vec4(0.); float T=(1.-a.a)*(1.-b.a);
         if(T*uStar>.004){
@@ -49,10 +59,11 @@ export class Sky {
           col*=uStar*T*T*T;
         }
         for(int i=0;i<3;i++){ vec4 m=uMoon[i]; if(m.w<=0.) continue; vec3 md=normalize(m.xyz); float c=dot(rd,md); if(c<=0.) continue; float s2=1.-c*c, r=sin(m.w); if(s2>r*r*1.2) continue; float e=sqrt(s2)/r; float z=sqrt(max(1.-e*e,0.)); vec3 pr=normalize(rd-md*c+1e-6)*e; vec3 N=normalize(pr-md*z); float edge=smoothstep(1.,1.-uPx*2.5/r,e);
+          if(i==uEye){ vec3 hi=normalize(-uA.c), rx=normalize(cross(md,hi)), ry=cross(rx,md); late=giant(vec2(dot(pr,rx),dot(pr,ry)),smoothstep(-.35,.75,dot(N,uSunD))); late.a*=edge*uMoonK*smoothstep(-.03,.09,dot(rd,hi)); continue; }
           vec4 q=nz(N*.45+float(i)*.37), q2=nz(N*1.6+float(i)); float tex=.62+.5*q.x+.25*(q2.z-.4)-.18*smoothstep(.5,.62,q.y); float l=max(dot(N,uSunD),0.); vec3 mc=uMoonC[i]*tex*(l*1.25+.03); if(i==uHome){ mc=home(N,l,min(e,1.)); if(e>.98) col+=vec3(.10,.30,.95)*exp(-max(e-1.,0.)*34.)*(.03+max(dot(normalize(pr),uSunD)+.35,0.))*uMoonK*.75; } col=mix(col,mc*uMoonK,edge*(1.-min(a.a,b.a+a.a)*.35)); }
         float sc=dot(rd,uSunD); float disc=smoothstep(uSunC.w-.00006-uPx*uPx*2.,uSunC.w+uPx*.02,sc); vec3 sun=uSunC.rgb*(disc*26.+pow(max(sc,0.),900.)*.8+pow(max(sc,0.),120.)*.10);
         col+=sun*T;
-        col=col*(1.-b.a)+b.rgb; col=col*(1.-a.a)+a.rgb+b.rgb*a.a*.22; col+=sun*(1.-T)*.42;
+        col=col*(1.-b.a)+b.rgb; col=col*(1.-a.a)+a.rgb+b.rgb*a.a*.22; col+=sun*(1.-T)*.42; col=mix(col,late.rgb,late.a);
         if(uAur>.004) col+=aurora(rd)*uAur*9.;
         if(uDeckOn>.01){ // cloud deck from beneath
           vec3 o=-uA.c; float bq=dot(o,rd), rr=uA.R+uDeck.x, q=bq*bq-dot(o,o)+rr*rr; if(q>0.&&length(o)<rr){ float t=-bq+sqrt(q); vec3 w=o+rd*t, l=uPri*w; float d=deck(l); if(d>.003){ vec3 up=normalize(o); float el=dot(rd,up); float d2=deck(l+uPri*uSunD*55.); float lit=mix(1.15,.42,d2*d), sil=pow(max(dot(rd,uSunD),0.),10.)*(1.-d*.75);

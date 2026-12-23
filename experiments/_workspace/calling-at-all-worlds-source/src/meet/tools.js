@@ -7,6 +7,8 @@ import { PREC } from '../gfx/glsl.js';
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 export const still = o => { o.matrixAutoUpdate = false; o.frustumCulled = false; return o; };
 export const group = () => still(new THREE.Group());
+// The same copies of another model, for its shadow
+export function like(g, geo) { const h = new THREE.InstancedBufferGeometry(); for (const k of ['position', 'normal', 'aCol', 'aMat']) h.setAttribute(k, geo.getAttribute(k)); for (const k of ['iPos', 'iRot', 'iTint', 'iMisc']) h.setAttribute(k, g.getAttribute(k)); h.setIndex(geo.index); h.instanceCount = g.instanceCount; h.free = () => { for (const k of ['position', 'normal', 'aCol', 'aMat', 'iPos', 'iRot', 'iTint', 'iMisc']) h.deleteAttribute(k); h.setIndex(null); h.dispose(); }; return h; }
 export const mesh = (geo, mat, order = 0) => { const m = still(new THREE.Mesh(geo, mat)); m.renderOrder = order; return m; };
 
 // One turn of the colour wheel for everything a meeting is drawn with, so that it can come back another time in other colours

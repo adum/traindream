@@ -227,7 +227,7 @@ export class Planet {
     };
     const add = (g, m, layer) => { const x = new THREE.Mesh(g, m); x.matrixAutoUpdate = false; if (layer) x.layers.set(layer); if (def.order) x.renderOrder = def.order; ch.group.add(x); const id = g.index?.uuid || g.getAttribute('position').data?.uuid || g.getAttribute('position').uuid; if (!this.keep.has(id)) x.onAfterRender = () => { x.onAfterRender = () => {}; if (!this.keep.has(id)) this.keep.set(id, g); }; return x; };
     const item = (o, d) => ch.items.push({ shadowAt: d.shadowAt ?? 260, range: d.range && d.range * (lod < .4 ? .55 : 1), ...o }), sets = keys.map((k, i) => lay(lists[k], defs[i])), all = only ? sets[0] : lay(keys.flatMap(k => lists[k]), def), lodAt = def.far && !(only && side[0]) ? def.lodAt ?? 230 : 1e9;
-    sets.forEach((set, i) => item({ near: add(make(side[i] ? defs[i].far : defs[i].geo, set), mat), lodAt }, defs[i])); if (lodAt < 1e9) item({ farM: add(make(def.far, all), mat), lodAt }, def);
+    const layer = def.small ? 3 : 0; sets.forEach((set, i) => item({ near: add(make(side[i] ? defs[i].far : defs[i].geo, set), mat, layer), lodAt }, defs[i])); if (lodAt < 1e9) item({ farM: add(make(def.far, all), mat, layer), lodAt }, def);
     if (def.shadow === false) return; const depth = propDepth(true, def, this);
     if (def.cast || def.far && !def.shadowFull && !(def.auto && lod > .6)) item({ sh: add(make(def.cast || def.far, all), depth, 1) }, def); else sets.forEach((set, i) => item({ sh: add(make(side[i] ? defs[i].far : defs[i].geo, set), depth, 1) }, defs[i]));
   }

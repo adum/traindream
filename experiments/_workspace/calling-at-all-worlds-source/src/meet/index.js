@@ -28,8 +28,9 @@ export class Meet {
     const e = this.cur = new M(this, g); wheel(g.meet.hue, g.meet.glow); e.meet = this; e.R = R; e.g = g; e.p = g.meet; e.near = group(); e.far = group(); e.show = { value: 0 }; e.from ??= -2.4; e.to ??= 6; e.heed = 0; e.look = V(); this.near.add(e.near); this.far.add(e.far); e.near.visible = e.far.visible = false; e.job = R.jobs.add(this.ready(e), -2);
   }
   *ready(e) {
-    yield* e.build(); yield; const E = this.ride.eng, r = E.r; e.near.visible = e.far.visible = true; if (this.ride.q.keep) { e.ok = true; return; }
-    Promise.all([r.compileAsync(e.near, E.cam, E.near), r.compileAsync(e.far, E.camFar, E.far)]).catch(() => {}).then(() => { e.ok = true; });
+    yield* e.build(); yield; const E = this.ride.eng; e.near.visible = e.far.visible = true; if (this.ride.q.keep) { e.ok = true; return; }
+    const parts = g => { const seen = new Set(), l = []; g.traverse(o => { if (o.material && !seen.has(o.material)) { seen.add(o.material); l.push(o); } }); return l; }, rush = () => this.ride.hidden(), gone = () => this.cur !== e;
+    Promise.all([E.brew(parts(e.near), E.cam, E.near, rush, gone), E.brew(parts(e.far), E.camFar, E.far, rush, gone)]).catch(() => {}).then(() => { e.ok = true; });
   }
   clear() { const e = this.cur; if (e) { if (e.job) e.job.cancelled = true; e.near.removeFromParent(); e.far.removeFromParent(); for (const x of e.own || []) x.free ? x.free() : x.dispose(); e.gone?.(); } this.cur = null; }
   update(dt, C) {

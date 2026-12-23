@@ -3,7 +3,7 @@ import { clamp, lerp, sstep, Rng, TAU } from './lib/math.js';
 // Everything heard is made here, from noise and oscillators, once the listener asks for it.
 // The driving wheels are the metronome: one chuff is one sixteenth note, so the music rides along with the train.
 const hz = m => 440 * 2 ** ((m - 69) / 12), rand = Math.random, rr = (a, b) => a + (b - a) * rand();
-const MAJ = [0, 2, 4, 5, 7, 9, 11], MIN = [0, 2, 3, 5, 7, 8, 10], LYD = [0, 2, 4, 6, 7, 9, 11], DOR = [0, 2, 3, 5, 7, 9, 10], PHR = [0, 1, 4, 5, 7, 8, 10], PEN = [0, 2, 4, 7, 9], HIR = [0, 2, 3, 7, 8], BLU = [0, 3, 5, 7, 10];
+const MAJ = [0, 2, 4, 5, 7, 9, 11], MIN = [0, 2, 3, 5, 7, 8, 10], LYD = [0, 2, 4, 6, 7, 9, 11], DOR = [0, 2, 3, 5, 7, 9, 10], PHR = [0, 1, 4, 5, 7, 8, 10], PEN = [0, 2, 4, 7, 9], HIR = [0, 2, 3, 7, 8], BLU = [0, 3, 5, 7, 10], ODD = [0, 2, 4, 6, 7, 9, 10];
 
 // key, scale, chords (one per bar), tune, accompaniment, pad, echo amount
 const SCORES = {
@@ -19,6 +19,7 @@ const SCORES = {
   kiln: { key: 48, sc: PHR, prog: [0, 1, 0, 6, 0, 1, 3, 1], lead: 'marimba', oct: 12, dens: .34, comp: 'drums', pad: 'reed', padV: .032, echo: .2 },
   moon: { key: 43, sc: DOR, prog: [0, 3, 0, 3, 2, 6, 3, 3], lead: 'box', oct: 24, dens: .30, comp: 'works', pad: 'choir', padV: .055, echo: .42 },
   station: { key: 58, sc: MAJ, prog: [0, 4, 5, 2, 3, 0, 3, 4], lead: 'brass', oct: 12, dens: .40, comp: 'band', pad: 'reed', padV: .024, echo: .06 },
+  odd: { key: 49, sc: ODD, prog: [0, 1, 0, 6, 0, 1, 4, 1], lead: 'theremin', oct: 12, dens: .36, comp: 'wonky', bar: 14, pad: 'choir', padV: .042, echo: .24 },
   space: { key: 48, sc: LYD, prog: [0, 4, 1, 5], lead: 'glass', oct: 24, dens: .12, comp: 'stars', pad: 'choir', padV: .085, echo: .55 },
 };
 // Out between the worlds the stars go on as ever, but whoever is met there brings a tune of their own
@@ -41,7 +42,7 @@ const CUES = {
   horse: [[-.75, (S, t, s) => S.run(t, 16, .075, 0, 'bell', .055, .2 * s, .8 * s)], [.55, (S, t, s) => S.neigh(t, .55 * s)], [1.8, (S, t, s) => S.rush(t, 1.2, .20, [.6 * s, 0, -.5 * s], [260, 1300, 240])], [2.0, (S, t) => S.howl(t)], [3.15, (S, t, s) => S.run(t, 12, .06, 11, 'bell', .04, -.3 * s, -.8 * s, -1)]],
   regatta: [[1.75, (S, t, s) => [0, .15, .60, .75].forEach((q, i) => S.hit('bell', 1244, t + q, .13, { bus: S.hull, pan: .3 * s, hall: .7 }))], [.55, (S, t, s) => S.horn(t, .5 * s)], [.2, (S, t, s, x) => S.burst({ t, d: .85, v: .07, a: .34, n: 'pink', f: [360, 1000, 300], q: .9, bus: S.hull, hall: .3, pan: x > 2 ? 0 : .4 * s }), 1.08, 3.6], [1.55, (S, t, s) => S.creak(t, .5 * s)], [2.35, (S, t) => S.creak(t, 0)], [2.95, (S, t, s) => S.creak(t, -.4 * s)]]
 };
-// What is heard on the way through the great station, as we come to it. p is the side it is on
+// What is heard on the way through the great station, or past the inhabitants of the strangest world, as we come to it. p is the side it is on
 const PASSING = {
   crowd: (S, t, p) => { S.hit('yay', rr(.92, .98), t, .20, { bus: S.amb, pan: p * .6, hall: 1 }); S.hit('claps', rr(.9, 1), t + .5, .34, { bus: S.amb, pan: p * .5, hall: .8 }); },
   rival: (S, t, p) => { for (const [at, d] of [[0, .13], [.22, .13], [.44, .75]]) S.steamWhistle(t + at, 69, d, .046, p); },
@@ -53,7 +54,16 @@ const PASSING = {
   depart: (S, t, p) => { S.steamWhistle(t, 62, .95, .055, p); [.75, 1.45, 2.05, 2.55, 2.98, 3.36].forEach((q, i) => { S.burst({ t: t + q, d: .42 - i * .04, v: .34, a: .02, f: [520, 900, 380], q: .6, pan: p, bus: S.amb, hall: .6 }); S.burst({ t: t + q, d: .3, v: .30, a: .015, n: 'brown', type: 'lowpass', f: 210, q: .8, pan: p, bus: S.amb }); }); },
   aboard: (S, t) => { S.hit('yay', rr(1.0, 1.06), t, .22, { bus: S.hull, hall: .5 }); S.hit('claps', rr(.95, 1.05), t + .45, .30, { bus: S.hull, hall: .4 }); },
   strike: (S, t) => { [2, 0, 1, -3].forEach((n, i) => S.hit('temple', hz(S.note(S.m, n)), t + i * .46, .15, { bus: S.hull, hall: 1, pan: .1 })); S.hit('temple', hz(34), t + 2.3, .34, { bus: S.hull, hall: 1 }); },
-  fanfare: (S, t, p) => [[0, 0, .1], [.14, 0, .1], [.28, 0, .1], [.42, 4, .34], [.80, 2, .16], [.98, 4, .16], [1.16, 7, 1.1]].forEach(([q, n, d]) => { for (const [k, v] of [[0, .085], [n > 5 ? -3 : -5, .05], [-12, .06]]) S.brass(t + q, 70 + n + k, d + .06, v, p * .7, 2300, S.amb); })
+  fanfare: (S, t, p) => [[0, 0, .1], [.14, 0, .1], [.28, 0, .1], [.42, 4, .34], [.80, 2, .16], [.98, 4, .16], [1.16, 7, 1.1]].forEach(([q, n, d]) => { for (const [k, v] of [[0, .085], [n > 5 ? -3 : -5, .05], [-12, .06]]) S.brass(t + q, 70 + n + k, d + .06, v, p * .7, 2300, S.amb); }),
+  // under the great knot; hoops with something to sing about; water going the wrong way; long legs, and a deep voice from a small mouth
+  under: (S, t) => { S.rush(t, 2.0, .24, [0, 0], [170, 640, 160]); S.hit('temple', hz(S.m.key), t + .4, .20, { bus: S.hull, hall: 1 }); S.hit('temple', hz(S.m.key + 6), t + 1.0, .10, { bus: S.hull, hall: 1 }); S.hit('ooh', rr(.97, 1.03), t + .1, .15, { bus: S.hull, hall: .5 }); },
+  wheee: (S, t, p) => [0, .21, .37, .62].forEach((q, i) => { const r = [1, 1.26, .84, 1.5][i]; S.tone({ t: t + q, d: 1.15, v: .042, a: .08, hold: .2, f: [390 * r, 700 * r, 900 * r, 820 * r, 560 * r], type: 'triangle', vib: [6.5 + i, 34 * r], pan: [p * .3, p * .9, p * .4], bus: S.amb, hall: .5 }); }),
+  upward: (S, t) => { S.run(t, 20, .075, -5, 'glass', .055, -.7, .7); S.burst({ t, d: 2.4, v: .10, a: 1.6, n: 'pink', f: [380, 3800], q: .7, bus: S.amb, hall: .6 }); for (let i = 0; i < 8; i++) S.bubble(t + .3 + i * .22, .03); S.hit('ooh', rr(.97, 1.03), t + .5, .15, { bus: S.hull, hall: .5 }); },
+  stilts: (S, t, p) => [0, 1.15].forEach((q, i) => { S.tone({ t: t + q, d: 1.2, v: .13, a: .3, hold: .2, f: [58, 86, 66, 94].map(x => x * (1 + .12 * i)), type: 'sawtooth', lp: 640, lt: 'bandpass', q: 6, vib: [23, 9], pan: p, bus: S.amb, hall: .9 }); S.drum(t + q + 1.05, .22, 38, S.amb); }),
+  hello: (S, t, p) => { for (const [lp, v] of [[340, .30], [980, .10]]) S.tone({ t, d: 1.9, v, a: .25, hold: .25, f: [64, 78, 72, 76, 122], type: 'sawtooth', lp, lt: 'bandpass', q: 1.8, vib: [5.2, 2.4], pan: p, bus: S.amb, hall: .8 }); S.hit('whoa', rr(.97, 1.03), t + .5, .20, { bus: S.hull, hall: .35 }); },
+  // our whistle, as remembered by something that has heard it once
+  mimic: (S, t, p) => { const m = S.m, k = 63.4 + (m.key % 12 + 8) % 12 - 4; for (const [at, d] of [[0, .22], [.36, 1.25]]) [0, 3.45, 7.35, 9.6].forEach((n, i) => { const f = hz(k + n); S.tone({ t: t + at + i * .012, d, v: .062 - i * .008, a: .05, hold: .12, f: d > 1 ? [f * .76, f * 1.07, f * .96, f * 1.03, f * .98, f * .62] : [f * .82, f * 1.03, f * .90], type: i % 2 ? 'sawtooth' : 'triangle', lp: 1900, q: 1.4, vib: [7.4, f * .022], pan: p, bus: S.amb, hall: .5 }); }); S.tone({ t: t + 1.72, d: .13, v: .10, a: .008, f: [260, 820, 640], type: 'triangle', pan: p, bus: S.amb, hall: .4 }); S.hit('yay', 1.12, t + 1.85, .15, { bus: S.hull, hall: .35 }); },
+  lid: (S, t, p) => { S.tone({ t, d: 1.1, v: .15, a: .25, f: [66, 112, 82, 96], type: 'sawtooth', lp: 460, lt: 'bandpass', q: 5, vib: [17, 12], pan: p, bus: S.amb, hall: .8 }); S.burst({ t: t + .25, d: .4, v: .10, a: .1, n: 'pink', f: [480, 1700], q: 2, pan: p, bus: S.amb, hall: .4 }); }
 };
 // steady air [noise, filter, Hz, Q, level, swell rate, swell depth] and things that happen now and then [per second, what]
 const AMBIENT = {
@@ -68,6 +78,7 @@ const AMBIENT = {
   glass: { n: [['pink', 'lowpass', 700, .4, .06, .16, .8]], e: [[.35, 'lap'], [.16, 'tinkle'], [.05, 'gull']] },
   moon: { n: [['brown', 'lowpass', 150, .8, .13, .07, .35]], e: [[.17, 'radio'], [.30, 'beeps'], [.55, 'clank']] }, // no air, so all of it comes up through the rails or over the radio
   station: { n: [['walla', 'lowpass', 1500, .4, .042, .09, .25], ['brown', 'lowpass', 190, .6, .07, .05, .3], ['pink', 'bandpass', 900, .5, .045, .07, .4]], e: [[.20, 'pea'], [.16, 'farWhistle'], [.34, 'steam'], [.11, 'handbell'], [.22, 'buffers'], [.16, 'porter'], [.10, 'coo']] },
+  odd: { n: [['pink', 'bandpass', 520, 4, .15, .13, .85], ['pink', 'bandpass', 1240, 9, .07, .19, .9], ['pink', 'lowpass', 300, .5, .05, .07, .4]], e: [[.18, 'warble'], [.38, 'eep'], [.42, 'party'], [.30, 'gasp'], [.20, 'gulp'], [.10, 'twinkle']] },
   kiln: { n: [['brown', 'lowpass', 130, .8, .17, .09, .5], ['pink', 'bandpass', 300, 1, .07, .2, .7]], e: [[2.6, 'crackle'], [.5, 'plop'], [.05, 'quake']] },
 };
 
@@ -185,6 +196,7 @@ export class Sound {
       case 'drums': { const v = [.44, 0, 0, .22, 0, 0, .34, 0, .16, 0, .30, 0, .36, 0, .18, .12][i]; if (v) this.drum(t, v, i % 8 === 0 ? 48 : 66); if (i % 4 === 2) this.hit('marimba', hz(ch[(i >> 2) % 3]), tt, .16, { pan: i % 8 ? .45 : -.45, hall: .3 }); break; }
       case 'works': if (i % 2 === 0) this.tone({ t, d: d * 1.6, v: i % 8 ? .11 : .20, f: hz(lo < 34 ? lo + 12 : lo), type: 'triangle', lp: 520, bus: this.tune }); if (i === 4 || i === 12 || (i === 15 && b % 2)) this.hit('bell', hz(ch[2] + 24 + (i > 12 ? 5 : 0)), t, .045, { pan: i > 8 ? .55 : -.55, hall: .6, echo: .2 }); if (i % 4 === 2) this.hit('string', hz(ch[(i >> 2) % 3] + 12), tt, .15, { pan: i % 8 > 4 ? .35 : -.35, hall: .5, echo: .25, lp: 2300 }); if (i === 0 || (i === 10 && b % 2)) this.drum(t, i ? .16 : .27, 50); break;
       case 'band': if (i % 8 === 0) { this.brass(t, i ? five - (five > 50 ? 12 : 0) : lo, d * 3.2, .20, -.15, 470); this.drum(t, i ? .18 : .28, 50); } if (i % 8 === 4) ch.forEach((q, j) => this.brass(t, q, d * 1.7, .046, -.45 + j * .35, 1300)); if (i % 8 === 4 || (b % 2 && i > 13)) this.burst({ t: tt, d: .13, v: .05, f: 2100, q: .7, bus: this.tune, hall: .4, pan: .2 }); if (i === 0 && b % 4 === 0) this.burst({ t, d: 1.5, v: .03, type: 'highpass', f: [6500, 4200], q: .5, bus: this.tune, hall: .4 }); break; // tuba, horns, side drum, and a cymbal now and then
+      case 'wonky': if (i === 0 || i === 4 || i === 8) this.hit('pizz', hz(i === 4 ? five : lo + 12), t, i ? .28 : .38, { hall: .2, pan: -.1, ...(i === 8 ? { bend: -3, bt: .11 } : {}) }); if (i === 2 || i === 6 || i === 10 || i === 12) ch.forEach((q, j) => this.hit('marimba', hz(q + 12), tt + j * .012, i === 12 ? .10 : .135, { pan: -.4 + j * .4, hall: .3, echo: .12 })); if (i === 0 && b % 2 === 0) this.drum(t, .20, 46); if (i === 12 && b % 4 === 3) this.tone({ t, d: .5, v: .11, a: .008, f: [hz(lo + 12), hz(lo + 26), hz(lo + 19)], type: 'triangle', vib: [17, 12], bus: this.tune, hall: .4, pan: .3 }); break; // seven in a bar, like something with one leg too many
       case 'gallop': if (i % 4 !== 1) this.hit('string', hz(i % 4 ? five : lo + 12), t, i % 4 ? .17 : .32, { lp: 1100, hall: .3, pan: i % 4 ? .2 : -.1 }); if (i % 8 === 0) this.drum(t, .26, 52); if (i % 8 === 4) this.hit('string', hz(ch[1] + 12), t, .15, { hall: .4, pan: .3 }); break;
       case 'row': if (i % 8 === 0) { this.drum(t, .36, 44); this.hit('string', hz(lo), t, .36, { lp: 700, hall: .3 }); } if (i % 8 === 4) ch.forEach((q, j) => this.hit('string', hz(q + 12), t + j * .014, .13, { pan: -.3 + j * .25, hall: .35 })); if (i === 14) this.drum(t, .16, 60); break;
       case 'stars': if (i % 2 === 0) { const q = (i / 2 + (b % 2) * 3) % 8; this.hit(i % 4 ? 'glass' : 'bell', hz(this.note(m, root + q) + 24), t, .075, { pan: Math.sin(q * 1.9) * .7, hall: .7, echo: .4 }); } if (i === 0) this.tone({ t, d: m.bar * d * 1.1, v: .15, a: .6, f: hz(lo), bus: this.tune, hall: .2, hold: .8 }); break;
@@ -192,6 +204,7 @@ export class Sound {
   }
   lead(m, p, t, v, pan, d, hall, echo) {
     const f = hz(p), o = { pan, hall, echo }; if (m.lead === 'slide') this.hit('string', f, t, v * 1.15, { ...o, bend: rand() < .5 ? -2 : -1, bt: .14, vib: 1, lp: 2600 }); else if (m.lead === 'saw') this.tone({ t, d: d * 4.5, v: v * .26, f, type: 'sawtooth', lp: 1700, q: 2, bus: this.tune, a: .02, vib: [5, f * .006], ...o });
+    else if (m.lead === 'theremin') { const g = this.hand && t - this.hand[1] < d * 10 ? this.hand[0] : f * .92, L = d * 4.6, q = { t, d: L, a: .07, hold: L * .3, bus: this.tune, ...o }; this.hand = [f, t]; this.tone({ ...q, v: v * .42, f: [g, f, f, f, f, f], vib: [5.8, f * .014] }); this.tone({ ...q, v: v * .10, f: [g * 2, f * 2, f * 2, f * 2, f * 2, f * 2], type: 'triangle', vib: [5.8, f * .028] }); }
     else if (m.lead === 'brass') { this.brass(t, p, d * 3.3, v * .34, pan * .5 - .15, 1900); this.brass(t, p - 12, d * 3.3, v * .20, .3, 1050); }
     else if (m.id === 'fall') { this.hit('koto', f, t, v * 1.35, { ...o, bend: rand() < .3 ? 1 : 0 }); } else this.hit(m.lead, f, t, v * (m.lead === 'bell' ? .62 : m.lead === 'box' ? .8 : m.lead === 'glass' ? .75 : 1), o);
   }
@@ -275,6 +288,12 @@ export class Sound {
       case 'buffers': for (let i = 0; i < 3; i++) { const q = t + i * .11, v = .8 ** i; this.burst({ t: q, d: .05, v: .22 * v, f: 1350, q: 1.4, pan: p, bus: o, hall: .7 }); this.tone({ t: q, d: .16, v: .22 * v, a: .002, f: [150, 84], pan: p, bus: o, hall: .4 }); } break;
       case 'porter': this.hit('radio' + (rand() * 3 | 0), rr(.95, 1.35), t, .15, { pan: p, bus: o, hall: 1.2, lp: 1700 }); break;
       case 'coo': for (let i = 0; i < 2; i++) this.tone({ t: t + i * .42, d: .34, v: .075, a: .05, f: [560, 690, 590], vib: [22, 26], pan: p, bus: o, hall: .6 }); break;
+      case 'warble': { const f = rr(250, 640), d = rr(.7, 1.5); this.tone({ t, d, v: .050, a: .08, hold: .1, f: [f, f * 1.9, f * 1.2, f * 2.6, f * .7], type: 'triangle', vib: [rr(9, 17), f * .10], pan: p, bus: o, hall: .8 }); break; }
+      case 'eep': { const f = rr(850, 1500), n = 2 + rand() * 3 | 0; for (let i = 0; i < n; i++) this.tone({ t: t + i * .12, d: .085, v: .045, a: .008, f: [f, f * (i === n - 1 ? 2.1 : 1.6)], pan: p, bus: o, hall: .25 }); break; }
+      case 'party': { const f = rr(200, 310), d = rr(.28, .55); this.tone({ t, d, v: .075, a: .02, hold: .08, f: [f * .88, f, f * 1.03, f * .84], type: 'sawtooth', lp: 1500, lt: 'bandpass', q: 1.1, pan: p, bus: o, hall: .3 }); this.burst({ t, d, v: .03, a: .02, f: 2600, q: .8, pan: p, bus: o }); this.burst({ t: t + d, d: .13, v: .05, a: .02, f: [700, 2800], q: 1.6, pan: p, bus: o, hall: .2 }); break; } // out it shoots, and rolls up again
+      case 'gasp': this.burst({ t, d: .75, v: .085, a: .45, n: 'pink', f: [280, 1000], q: 1.5, pan: p, bus: o, hall: .3 }); this.burst({ t: t + .8, d: 1.1, v: .06, a: .08, n: 'pink', f: [820, 240], q: 1.3, pan: p, bus: o, hall: .3 }); break;
+      case 'gulp': this.tone({ t, d: .17, v: .13, a: .01, f: [130, 340, 110], pan: p, bus: o, hall: .3 }); break;
+      case 'poof': this.burst({ t, d: .26, v: .16 * k, a: .035, n: 'pink', f: [700, 2300, 1100], q: 1.8, pan: p, bus: o, hall: .25 }); this.tone({ t, d: .20, v: .06 * k, a: .03, f: [170, 250, 190], type: 'triangle', lp: 900, pan: p, bus: o, hall: .2 }); break; // says "choo"
       case 'quake': this.burst({ t, d: 3.2, v: .5, a: .7, f: [70, 130, 60], q: .6, n: 'brown', type: 'lowpass', bus: o }); break;
     }
   }
@@ -299,6 +318,8 @@ export class Sound {
     was.mt = mt; if (md && md !== was.md && !p) this.voices(md); was.md = md; if (Q.splash) this.spray(Q.splash); if (Q.ticks) this.chip(); if (Q.hoof) this.hoof();
     // and at the moon base, whatever has just come down, gone up or been driven through
     const W = p && g.planet === p ? p.works : null, K = W?.films ? W : null, K0 = was.K; if (K && K0 && K0.K === K) { const now = (a, b) => a < 0 && b >= 0 && b < .5; if (now(K0.a, K.ship0)) this.touchdown(K.pan); if (now(K0.b + 1, K.ship2 + 1) || now(K0.c + 1, K.ship3 + 1)) this.liftoff(K.pan); K.films.forEach((a, i) => { if (now(K0.f[i], a)) this.film(i); }); if (K.weld > .3 && rand() < dt * 14) this.burst({ t, d: rr(.02, .07), v: rr(.015, .05), a: .001, type: 'highpass', f: 1800, q: .8, bus: this.hull, pan: -.5 * K.S.side }); } was.K = K && { K, a: K.ship0, b: K.ship2, c: K.ship3, f: [...K.films] };
+    // the pattering of a great many feet, and somebody saying choo
+    if (W?.patter > .03) { if (rand() < dt * 26 * Math.min(1, W.patter * 2)) { const f = rr(.8, 1.25), o = { t, pan: W.pan + rr(-.2, .2), bus: this.amb }; this.tone({ ...o, d: .06, v: .17 * W.patter, a: .002, f: [330 * f, 130 * f], type: 'triangle' }); this.burst({ ...o, d: .03, v: .10 * W.patter, a: .001, f: 1500 * f, q: 1.2 }); } if (W.poof !== was.poof) this.happen('poof', t + .01, this.amb, W.pan, W.patter); was.poof = W.poof; }
     // or at the great station, whatever we have just drawn level with
     { const sp = W?.cues ? R.spOf(p) : null, s0 = was.sp; if (sp !== null && s0 != null && sp > s0 && sp - s0 < 40) for (const [at, what, pan] of W.cues) if (at > s0 && at <= sp) this.passing(what, t + .01, pan); was.sp = sp; } const roof = W?.cues ? W.inside : 0;
     if ((this.f = (this.f + 1) % 3)) return; const to = (q, x, k = .09) => q.setTargetAtTime(x, t, k), closed = clamp(st.glass * 1.1) * (1 - .8 * (K ? K.inside : 0)), wet = R.wet ? 1 : 0, sp = st.space;
