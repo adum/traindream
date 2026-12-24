@@ -64,6 +64,9 @@ export const SHADOW = /* glsl */`
 uniform sampler2DShadow uShA; uniform sampler2DShadow uShB;
 uniform mat4 uShMA; uniform mat4 uShMB; uniform vec4 uShP;
 float shTap(sampler2DShadow s,vec3 u,vec2 o){ return texture(s,vec3(u.xy+o,u.z)); }
+#ifdef SOFT
+float shWide(sampler2DShadow s,vec3 u,float t){ float a=0.; for(int i=0;i<25;i++){ vec2 o=vec2(float(i%5)-2.,float(i/5)-2.); a+=shTap(s,u,o*t*1.15)*(3.-abs(o.x))*(3.-abs(o.y)); } return a/81.; } // for great walls that the sun only grazes, where the steps of the map would show as teeth
+#endif
 float shadowAt(vec3 P,vec3 N,float nl){
 #ifdef NO_SHADOW
   return 1.;
@@ -75,15 +78,23 @@ float shadowAt(vec3 P,vec3 N,float nl){
   float m=max(e.x,e.y), sh=1.;
   if(m<.49&&a.z<1.){
     float t=uShP.w;
+#ifdef SOFT
+    sh=shWide(uShA,a,t*1.4);
+#else
     sh=shTap(uShA,a,vec2(0))*.28;
     sh+=(shTap(uShA,a,vec2(t,t*.4))+shTap(uShA,a,vec2(-t*.4,t))+shTap(uShA,a,vec2(-t,-t*.4))+shTap(uShA,a,vec2(t*.4,-t)))*.18;
+#endif
   }
   float w=smoothstep(.44,.49,m);
   if(w>0.){
     vec3 b=(uShMB*vec4(P+N*uShP.y*bias*1.6,1.)).xyz; vec2 f=abs(b.xy-.5); float n=max(f.x,f.y), s2=1.;
     if(n<.49&&b.z<1.){
       float t=uShP.w;
+#ifdef SOFT
+      s2=shWide(uShB,b,t);
+#else
       s2=(shTap(uShB,b,vec2(t*.5,t*.2))+shTap(uShB,b,vec2(-t*.2,t*.5))+shTap(uShB,b,vec2(-t*.5,-t*.2))+shTap(uShB,b,vec2(t*.2,-t*.5)))*.25;
+#endif
       s2=mix(s2,1.,smoothstep(.4,.49,n));
     }
     sh=mix(sh,s2,w);
@@ -167,13 +178,13 @@ vec3 shade(Surf s,vec3 P){
 }
 // Inside of something see-through that the line runs through, everything is lit in its colour, and we look at things through as much of it as there is
 // on the way. Its middle, which way it lies, and in uJam: on, where it begins, where it ends, how far it reaches to the sides
-uniform vec4 uJam; uniform vec3 uJamC; uniform vec3 uJamT;
+uniform vec4 uJam; uniform vec3 uJamC; uniform vec3 uJamT; uniform vec4 uJamK; uniform vec4 uJamA; uniform vec3 uJamB; // see jamLook
 vec3 jam(vec3 c,vec3 P){
-  float x=dot(P-uJamC,uJamT), x0=-dot(uJamC,uJamT), l=length(P); vec3 d=P-uJamC-uJamT*x; float q=min(abs(x)/78.,1.), R=uJam.w*sqrt(max(1.-q*q*q,.04));
-  float w=smoothstep(uJam.y-1.5,uJam.y+3.,x)*smoothstep(uJam.z+1.5,uJam.z-3.,x)*smoothstep(R+.5,R-4.5,length(d)); c*=mix(vec3(1.),vec3(1.10,.32,.42),w);
+  float x=dot(P-uJamC,uJamT), x0=-dot(uJamC,uJamT), l=length(P); vec3 d=P-uJamC-uJamT*x; float q=min(abs(x)/uJamK.w,1.), R=uJam.w*sqrt(max(1.-q*q*q,.04));
+  float w=smoothstep(uJam.y-1.5,uJam.y+3.,x)*smoothstep(uJam.z+1.5,uJam.z-3.,x)*smoothstep(R+.5,R-4.5,length(d)); c*=mix(vec3(1.),uJamK.rgb,w);
   float a=clamp(x,uJam.y,uJam.z), b=clamp(x0,uJam.y,uJam.z), dx=x-x0; if(abs(dx)<.01||a==b) return c;
   vec3 m=P*clamp(((a+b)*.5-x0)/dx,0.,1.)-uJamC; m-=uJamT*dot(m,uJamT); float L=abs(a-b)/abs(dx)*l*smoothstep(uJam.w+1.,uJam.w-5.,length(m));
-  return mix(c,mix(vec3(.66,.080,.175),vec3(.24,.010,.080),smoothstep(-.05,.50,dot(P,uUp)/max(l,.01))),1.-exp(-L/150.)); }
+  return mix(c,mix(uJamA.rgb,uJamB,smoothstep(-.05,.50,dot(P,uUp)/max(l,.01))),1.-exp(-L/uJamA.w)); }
 uniform vec4 uSeaS; uniform vec3 uSeaC;  // centre and radius of a sea surface seen from above
 vec3 hazed(vec3 c,vec3 P){ if(uJam.x>0.) c=jam(c,P); if(uSeaS.w>0.){ float d=uSeaS.w-length(P-uSeaS.xyz); if(d>0.) c=mix(c,uSeaC,1.-exp(-d*.05)); } vec4 f=airFog(uAir,P); return mix(c,f.rgb,f.a); }
 `;

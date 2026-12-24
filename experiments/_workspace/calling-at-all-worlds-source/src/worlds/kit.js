@@ -82,7 +82,7 @@ export function viaductSpan(col) {
   const n = 12, ar = 5.3, sp = -7.4, pts = []; for (let k = 0; k <= n; k++) { const a = PI - PI * k / n; pts.push([Math.cos(a) * ar, sp + Math.sin(a) * ar]); }
   for (const s of [-1, 1]) for (let k = 0; k < n; k++) { const a = pts[k], b = pts[k + 1]; const q = [[a[0], a[1], s * W], [b[0], b[1], s * W], [b[0], -0.05, s * W], [a[0], -0.05, s * W]]; m.poly(s > 0 ? q : q.reverse()); }
   for (const s of [-1, 1]) { for (const e of [-1, 1]) { const q = [[e * S, sp, s * W], [e * ar, sp, s * W], [e * ar, -0.05, s * W], [e * S, -0.05, s * W]]; m.poly(s * e < 0 ? q : q.reverse()); } }
-  m.tint(dk); for (let k = 0; k < n; k++) { const a = pts[k], b = pts[k + 1]; m.poly([[a[0], a[1], W], [a[0], a[1], -W], [b[0], b[1], -W], [b[0], b[1], W]].reverse()); }
+  m.tint(dk); for (let k = 0; k < n; k++) { const a = pts[k], b = pts[k + 1]; m.poly([[a[0], a[1], W], [a[0], a[1], -W], [b[0], b[1], -W], [b[0], b[1], W]]); }
   m.tint(mulc3(c, 1.12)); for (const s of [-1, 1]) { m.push(0, -0.1, s * (W + 0.05)); m.box(13, 0.36, 0.62, { bevel: 0.05 }); m.push(0, 0.36, s * 0.05); m.tint(c).box(13, 0.85, 0.34); m.push(0, 0.85, 0); m.tint(mulc3(c, 1.18)).box(13, 0.16, 0.5); m.pop(); m.pop(); m.pop(); }
   for (const s of [-1, 1]) for (let k = 0; k < n; k++) { const a = PI - PI * (k + 0.5) / n; m.tint(mulc3(c, k % 2 ? 1.1 : 0.94)); m.push(Math.cos(a) * (ar + 0.36), sp + Math.sin(a) * (ar + 0.36), s * W, { rz: a - PI / 2 }); m.box(1.36, 0.72, 0.18, { mid: true }); m.pop(); }
   m.repaint(0, (x, y, z, q, nx, ny, nz, a) => [q[0], q[1], q[2], a * (Math.abs(z) < W - 0.1 ? 0.55 : clamp(1.05 + y * 0.03))]); return m.build();

@@ -12,8 +12,8 @@ export class Sky {
     this.u = {
       ...shared('uNoise', 'uTime'), uInv: { value: new THREE.Matrix4() }, uA: { value: airUniform() }, uB: { value: airUniform() }, uOnB: { value: 0 }, uOnA: { value: 1 },
       uSunD: { value: V(0, 1, 0) }, uSunC: { value: new THREE.Vector4(1, 1, 1, .9995) }, uStar: { value: 1 }, uNebA: { value: V(.1, .02, .16) }, uNebB: { value: V(.01, .08, .14) }, uNebR: { value: new THREE.Matrix3() },
-      uMoon: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uMoonC: { value: [V(), V(), V()] }, uMoonK: { value: 1 }, uHome: { value: -1 }, uEye: { value: -1 },
-      uDeck: { value: new THREE.Vector4(300, .4, .2, .0004) }, uDeckOn: { value: 0 }, uDeckC: { value: V(1, 1, 1) }, uDeckK: { value: V() }, uDeckS: { value: V() }, uPri: { value: new THREE.Matrix3() }, uPx: G.uPx, uAur: { value: 0 }, uAurA: { value: V(.1, .9, .5) }, uAurB: { value: V(.5, .2, .9) }
+      uMoon: { value: [new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0), new THREE.Vector4(0, 0, 0, 0)] }, uMoonC: { value: [V(), V(), V()] }, uMoonL: { value: [new THREE.Vector4(), new THREE.Vector4(), new THREE.Vector4()] }, uMoonK: { value: 1 }, uHome: { value: -1 }, uEye: { value: -1 },
+      uDeck: { value: new THREE.Vector4(300, .4, .2, .0004) }, uDeckOn: { value: 0 }, uDeckC: { value: V(1, 1, 1) }, uDeckK: { value: V() }, uDeckS: { value: V() }, uPri: { value: new THREE.Matrix3() }, uPx: G.uPx, uAur: { value: 0 }, uBow: { value: 0 }, uAurA: { value: V(.1, .9, .5) }, uAurB: { value: V(.5, .2, .9) }
     };
     const m = raw({
       uniforms: this.u, depthTest: false, depthWrite: false,
@@ -21,12 +21,15 @@ export class Sky {
       fragmentShader: PREC + NOISE + AIR + `
       in vec3 vR; ${OUT}
       uniform Air uA; uniform Air uB; uniform float uOnA,uOnB,uStar,uDeckOn,uPx,uMoonK; uniform vec3 uSunD; uniform vec4 uSunC; uniform vec3 uNebA,uNebB; uniform mat3 uNebR,uPri;
-      uniform float uAur; uniform vec3 uAurA,uAurB; uniform vec4 uMoon[3]; uniform vec3 uMoonC[3]; uniform vec4 uDeck; uniform vec3 uDeckC,uDeckK,uDeckS;
+      uniform float uAur,uBow; uniform vec3 uAurA,uAurB; uniform vec4 uMoon[3]; uniform vec4 uMoonL[3]; uniform vec3 uMoonC[3]; uniform vec4 uDeck; uniform vec3 uDeckC,uDeckK,uDeckS;
       float deck(vec3 p){ vec3 q=p*.00115+vec3(uTime*uDeck.w,0.,uTime*uDeck.w*.6); float n=nz(q).x*.62+nz(q*2.7+.3).y*.26+nz(q*7.1).x*.14; return smoothstep(1.-uDeck.y,1.-uDeck.y+uDeck.z,n); }
       // curtains of light: a few slices through a folded sheet
       vec3 aurora(vec3 rd){ vec3 o=-uA.c; float r=length(o); vec3 up=o/r; float c=dot(rd,up); if(c<.02) return vec3(0.); vec3 sum=vec3(0.); float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))*.8;
         for(int i=0;i<30;i++){ float f=(float(i)+j)/30., h=mix(520.,1500.,f*f); float t=(h)/(c+.12); vec3 q=uPri*(rd*t)+vec3(0.); vec2 g=q.xz*.00042; vec4 n=nzl(vec3(g*.9+vec2(uTime*.004,0.),uTime*.006),0.); vec2 w=g+(n.xy-.5)*1.1; float a=nzl(vec3(w*.62,.3+uTime*.003),0.).x; float sh=1.-abs(a-.5)*15.; sh=max(sh,0.); float ray=.45+1.1*nzl(vec3(w*7.,uTime*.03),0.).w; vec3 cc=mix(uAurA,uAurB,smoothstep(.12,.85,f)); sum+=cc*sh*sh*ray*exp(-f*2.1)*smoothstep(0.,.06,f); }
         return sum/30.*smoothstep(.02,.2,c)*(1.-.4*smoothstep(.6,1.,c)); }
+      // A rainbow stands round the point opposite the sun: the bright bow 42 degrees out with red outside, the faint one 51 degrees out the other way about, and the sky between them darker
+      vec3 hues(float x){ return vec3(exp(-pow((x-.12)/.24,2.))+.30*exp(-pow((x-.98)/.13,2.)),exp(-pow((x-.44)/.21,2.)),exp(-pow((x-.80)/.20,2.)))*smoothstep(-.22,.04,x)*smoothstep(1.24,.94,x); }
+      vec3 bow(vec3 rd,vec3 col){ float a=degrees(acos(clamp(dot(rd,-uSunD),-1.,1.))), e=dot(rd,normalize(-uA.c)); if(e<-.02||a>58.) return col; vec3 q=uPri*rd; float k=uBow*(.55+.75*nz(q*1.1+vec3(uTime*.002,0.,0.)).x)*smoothstep(-.02,.02,e); col*=1.-.26*k*smoothstep(42.2,43.4,a)*smoothstep(51.,49.6,a); col+=vec3(.050,.055,.062)*k*smoothstep(41.6,36.,a)*smoothstep(8.,38.,a); return col+hues((42.5-a)/2.1)*k*.46+hues((a-50.3)/3.2)*k*.13; }
       vec3 stars(vec3 d){
         vec3 a=abs(d); vec2 uv; float f; if(a.x>a.y&&a.x>a.z){ uv=d.yz/a.x; f=d.x>0.?1.:2.; } else if(a.y>a.z){ uv=d.xz/a.y; f=d.y>0.?3.:4.; } else { uv=d.xy/a.z; f=d.z>0.?5.:6.; }
         vec3 c=vec3(0.); float few=pow(min(1.,.0017/uPx),1.35); // a small window has big pixels: keep the light the same and only bright stars are left
@@ -60,7 +63,7 @@ export class Sky {
         }
         for(int i=0;i<3;i++){ vec4 m=uMoon[i]; if(m.w<=0.) continue; vec3 md=normalize(m.xyz); float c=dot(rd,md); if(c<=0.) continue; float s2=1.-c*c, r=sin(m.w); if(s2>r*r*1.2) continue; float e=sqrt(s2)/r; float z=sqrt(max(1.-e*e,0.)); vec3 pr=normalize(rd-md*c+1e-6)*e; vec3 N=normalize(pr-md*z); float edge=smoothstep(1.,1.-uPx*2.5/r,e);
           if(i==uEye){ vec3 hi=normalize(-uA.c), rx=normalize(cross(md,hi)), ry=cross(rx,md); late=giant(vec2(dot(pr,rx),dot(pr,ry)),smoothstep(-.35,.75,dot(N,uSunD))); late.a*=edge*uMoonK*smoothstep(-.03,.09,dot(rd,hi)); continue; }
-          vec4 q=nz(N*.45+float(i)*.37), q2=nz(N*1.6+float(i)); float tex=.62+.5*q.x+.25*(q2.z-.4)-.18*smoothstep(.5,.62,q.y); float l=max(dot(N,uSunD),0.); vec3 mc=uMoonC[i]*tex*(l*1.25+.03); if(i==uHome){ mc=home(N,l,min(e,1.)); if(e>.98) col+=vec3(.10,.30,.95)*exp(-max(e-1.,0.)*34.)*(.03+max(dot(normalize(pr),uSunD)+.35,0.))*uMoonK*.75; } col=mix(col,mc*uMoonK,edge*(1.-min(a.a,b.a+a.a)*.35)); }
+          vec4 q=nz(N*.45+float(i)*.37), q2=nz(N*1.6+float(i)); float tex=.62+.5*q.x+.25*(q2.z-.4)-.18*smoothstep(.5,.62,q.y); float l=max(dot(N,uMoonL[i].xyz),0.); vec3 mc=uMoonC[i]*tex*(l*1.25+.03); if(uMoonL[i].w>0.){ late=vec4(uMoonC[i]*(.72+.28*tex)*(.55+.6*l),edge*uMoonK*smoothstep(.0,.05,l)*smoothstep(-.01,.05,dot(rd,normalize(-uA.c)))); continue; } if(i==uHome){ mc=home(N,l,min(e,1.)); if(e>.98) col+=vec3(.10,.30,.95)*exp(-max(e-1.,0.)*34.)*(.03+max(dot(normalize(pr),uSunD)+.35,0.))*uMoonK*.75; } col=mix(col,mc*uMoonK,edge*(1.-min(a.a,b.a+a.a)*.35)); }
         float sc=dot(rd,uSunD); float disc=smoothstep(uSunC.w-.00006-uPx*uPx*2.,uSunC.w+uPx*.02,sc); vec3 sun=uSunC.rgb*(disc*26.+pow(max(sc,0.),900.)*.8+pow(max(sc,0.),120.)*.10);
         col+=sun*T;
         col=col*(1.-b.a)+b.rgb; col=col*(1.-a.a)+a.rgb+b.rgb*a.a*.22; col+=sun*(1.-T)*.42; col=mix(col,late.rgb,late.a);
@@ -68,6 +71,7 @@ export class Sky {
         if(uDeckOn>.01){ // cloud deck from beneath
           vec3 o=-uA.c; float bq=dot(o,rd), rr=uA.R+uDeck.x, q=bq*bq-dot(o,o)+rr*rr; if(q>0.&&length(o)<rr){ float t=-bq+sqrt(q); vec3 w=o+rd*t, l=uPri*w; float d=deck(l); if(d>.003){ vec3 up=normalize(o); float el=dot(rd,up); float d2=deck(l+uPri*uSunD*55.); float lit=mix(1.15,.42,d2*d), sil=pow(max(dot(rd,uSunD),0.),10.)*(1.-d*.75);
             vec3 cc=uDeckC*(uDeckK*(lit*.62+sil*1.6)+uDeckS*.8); float hz=smoothstep(.42,.05,el); vec3 sky=airRamp(uA,pow(1.-clamp(el,0.,1.),uA.horW))+airGlow(uA,rd,1.); cc=mix(cc,sky,hz*.92); col=mix(col,cc,d*uDeckOn*mix(.95,.5,hz)*smoothstep(-.01,.05,el)); } } }
+        if(uBow>.004) col=bow(rd,col);
         oCol=vec4(col,1.); }`
     });
     this.mesh = new THREE.Mesh(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 3, -1, 0, -1, 3, 0]), 3)), m); this.mesh.frustumCulled = false; this.mesh.renderOrder = -100; this.mesh.matrixAutoUpdate = false;

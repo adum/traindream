@@ -129,8 +129,8 @@ export class Planet {
     for (let c = a; c <= b; c++) if (!this.chunks.has(c)) { const ch = { c, group: new THREE.Group(), items: [], ready: false, job: null, geos: [] }; ch.group.matrixAutoUpdate = false; this.chunks.set(c, ch); ch.job = jobs.add(this.buildChunk(ch), 5 - Math.abs(c * CL - sp) / CL * 0.1); }
     for (const ch of this.chunks.values()) if (ch.ready) this.lod(ch, sp);
   }
-  lod(ch, sp) {
-    const mid = (ch.c + 0.5) * CL, d = Math.max(0, Math.abs(mid - sp) - CL * 0.5);
+  lod(ch, sp) { // how far away a stretch is: from the engine if it lies ahead, from the camera, which hangs back, if it lies behind
+    const mid = (ch.c + 0.5) * CL, d = Math.max(0, mid - sp - CL * 0.5, sp - 75 - mid - CL * 0.5);
     for (const it of ch.items) { const on = !it.range || d < it.range, near = d < it.lodAt; if (it.mesh) it.mesh.visible = on; if (it.near) it.near.visible = on && near; if (it.farM) it.farM.visible = on && !near; if (it.sh) it.sh.visible = on && d < it.shadowAt; }
   }
   dropChunk(ch) { if (ch.job) ch.job.cancelled = true; this.group.remove(ch.group); for (const g of ch.geos) g.dispose(); this.chunks.delete(ch.c); }
@@ -226,7 +226,8 @@ export class Planet {
       g.instanceCount = set.n; g.boundingSphere = new THREE.Sphere(V(), set.r); g.free = () => { g.deleteAttribute('position'); g.deleteAttribute('normal'); g.deleteAttribute('aCol'); g.deleteAttribute('aMat'); g.setIndex(null); g.dispose(); }; ch.geos.push({ dispose: () => { if (![...this.keep.values()].includes(g)) g.free(); } }); m.set(set, g); return g;
     };
     const add = (g, m, layer) => { const x = new THREE.Mesh(g, m); x.matrixAutoUpdate = false; if (layer) x.layers.set(layer); if (def.order) x.renderOrder = def.order; ch.group.add(x); const id = g.index?.uuid || g.getAttribute('position').data?.uuid || g.getAttribute('position').uuid; if (!this.keep.has(id)) x.onAfterRender = () => { x.onAfterRender = () => {}; if (!this.keep.has(id)) this.keep.set(id, g); }; return x; };
-    const item = (o, d) => ch.items.push({ shadowAt: d.shadowAt ?? 260, range: d.range && d.range * (lod < .4 ? .55 : 1), ...o }), sets = keys.map((k, i) => lay(lists[k], defs[i])), all = only ? sets[0] : lay(keys.flatMap(k => lists[k]), def), lodAt = def.far && !(only && side[0]) ? def.lodAt ?? 230 : 1e9;
+    const far = lod < 1 ? 1 : 1.5; // at full quality things are given their details, and their shadows, half as far away again, where the change cannot be seen
+    const item = (o, d) => ch.items.push({ shadowAt: (lod < .4 && d.shadowNear) || (d.shadowAt ?? 260) * far, range: d.range && d.range * (lod < .4 ? .55 : 1), ...o }), sets = keys.map((k, i) => lay(lists[k], defs[i])), all = only ? sets[0] : lay(keys.flatMap(k => lists[k]), def), lodAt = def.far && !(only && side[0]) ? (def.lodAt ?? 230) * far : 1e9;
     const layer = def.small ? 3 : 0; sets.forEach((set, i) => item({ near: add(make(side[i] ? defs[i].far : defs[i].geo, set), mat, layer), lodAt }, defs[i])); if (lodAt < 1e9) item({ farM: add(make(def.far, all), mat, layer), lodAt }, def);
     if (def.shadow === false) return; const depth = propDepth(true, def, this);
     if (def.cast || def.far && !def.shadowFull && !(def.auto && lod > .6)) item({ sh: add(make(def.cast || def.far, all), depth, 1) }, def); else sets.forEach((set, i) => item({ sh: add(make(side[i] ? defs[i].far : defs[i].geo, set), depth, 1) }, defs[i]));

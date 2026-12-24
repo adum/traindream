@@ -9,7 +9,7 @@ uniform mat4 modelMatrix; uniform mat4 viewMatrix; uniform mat4 projectionMatrix
 const OUT = `layout(location=0) out highp vec4 oCol;
 `;
 const shared = (...names) => Object.fromEntries(names.map(n => [n, G[n]]));
-const LIT = ['uNoise', 'uTime', 'uShA', 'uShB', 'uShMA', 'uShMB', 'uShP', 'uUp', 'uL0a', 'uL0b', 'uL0c', 'uL1p', 'uL1c', 'uHp', 'uHd', 'uHc', 'uSeaS', 'uSeaC', 'uCaus', 'uCausX', 'uCausZ', 'uHall', 'uHallB', 'uHallL', 'uHallM', 'uHallC', 'uJam', 'uJamC', 'uJamT'];
+const LIT = ['uNoise', 'uTime', 'uShA', 'uShB', 'uShMA', 'uShMB', 'uShP', 'uUp', 'uL0a', 'uL0b', 'uL0c', 'uL1p', 'uL1c', 'uHp', 'uHd', 'uHc', 'uSeaS', 'uSeaC', 'uCaus', 'uCausX', 'uCausZ', 'uHall', 'uHallB', 'uHallL', 'uHallM', 'uHallC', 'uJam', 'uJamC', 'uJamT', 'uJamK', 'uJamA', 'uJamB'];
 
 const BUMP = `
 vec3 bumpN(vec3 P,vec3 N,float h){ vec3 dx=dFdx(P),dy=dFdy(P); float hx=dFdx(h),hy=dFdy(h); vec3 r1=cross(dy,N),r2=cross(N,dx); float det=dot(dx,r1); vec3 g=sign(det)*(hx*r1+hy*r2); return normalize(abs(det)*N-g+N*1e-9); }
@@ -114,7 +114,7 @@ void main(){
 const windOn = o => o.sway ?? (/aMat\.w/.test(o.anim || '') ? 0 : 1);
 
 export function propMaterial(env, o = {}) {
-  const d = {}; if (o.inst) d.INST = 1; if (o.double) d.DOUBLE = 1; if (o.onTrain) d.ON_TRAIN = 1; if (o.noShadow) d.NO_SHADOW = 1; if (o.anim) d.ANIM = 1; if (o.user) d.USER = 1; if (o.noHaze) d.NO_HAZE = 1; if (o.rim !== 0) d.RIM = 1; if (o.additive) d.ADD = 1; if (o.show) d.SHOW = 1; if (o.glaze) d.GLAZE = 1; if (o.noHall) d.NO_HALL = 1; if (o.runs) d.RUNS = 1; if (o.thin) d.THIN = 1; if (o.inside) d.INSIDE = 1;
+  const d = {}; if (o.inst) d.INST = 1; if (o.double) d.DOUBLE = 1; if (o.onTrain) d.ON_TRAIN = 1; if (o.noShadow) d.NO_SHADOW = 1; if (o.anim) d.ANIM = 1; if (o.user) d.USER = 1; if (o.noHaze) d.NO_HAZE = 1; if (o.rim !== 0) d.RIM = 1; if (o.additive) d.ADD = 1; if (o.show) d.SHOW = 1; if (o.glaze) d.GLAZE = 1; if (o.noHall) d.NO_HALL = 1; if (o.runs) d.RUNS = 1; if (o.thin) d.THIN = 1; if (o.inside) d.INSIDE = 1; if (o.soft) d.SOFT = 1;
   const m = raw({
     defines: d,
     uniforms: { ...shared(...LIT, 'uWind'), ...env.u, uProp: { value: new THREE.Vector4(windOn(o), 0, 0, 0) }, uLook: { value: new THREE.Vector4(o.grain ?? 0.22, o.grainScale ?? 0.17, o.rim ?? 0.5, o.glowGain ?? 1) }, ...(o.show ? { uShow: o.show } : {}), ...(o.uniforms || {}) },
@@ -192,7 +192,7 @@ export function groundMaterial(planet, far) {
   const c = W.clouds || {};
   const m = raw({
     defines: d,
-    uniforms: { ...shared(...LIT), ...u, uPri: { value: new THREE.Matrix3() }, uPrf: { value: new THREE.Matrix3() }, uOff: { value: new THREE.Vector3(...planet.off) }, uCloud: { value: new THREE.Vector4(c.alt ?? 300, c.cover ?? 0.4, c.soft ?? 0.2, c.drift ?? 0.0004) }, uCloudCol: { value: new THREE.Vector3(...(c.col || [1, 1, 1])) }, ...(far ? { uFore: { value: null }, uForeOn: { value: 0 }, uShow: planet.uShow } : {}), uSea: { value: new THREE.Vector4(W.water !== undefined ? 1 : 0, W.water ?? 0, 0, 0) }, uSeaE: { value: new THREE.Vector3(...(W.waterLook?.farGlow || [0, 0, 0])) }, uSeaA: { value: new THREE.Vector3(...(W.waterLook?.farA || W.waterLook?.shallow || [.1, .3, .3])) }, uSeaB: { value: new THREE.Vector3(...(W.waterLook?.farB || W.waterLook?.deep || [.01, .08, .14])) }, ...(W.uniforms ? W.uniforms(planet) : {}) },
+    uniforms: { ...shared(...LIT), ...u, uPri: { value: new THREE.Matrix3() }, uPrf: { value: new THREE.Matrix3() }, uOff: { value: new THREE.Vector3(...planet.off) }, uCloud: { value: new THREE.Vector4(c.alt ?? 300, c.above ?? c.cover ?? 0.4, c.soft ?? 0.2, c.drift ?? 0.0004) }, uCloudCol: { value: new THREE.Vector3(...(c.col || [1, 1, 1])) }, ...(far ? { uFore: { value: null }, uForeOn: { value: 0 }, uShow: planet.uShow } : {}), uSea: { value: new THREE.Vector4(W.water !== undefined && !W.ownSea ? 1 : 0, W.water ?? 0, 0, 0) }, uSeaE: { value: new THREE.Vector3(...(W.waterLook?.farGlow || [0, 0, 0])) }, uSeaA: { value: new THREE.Vector3(...(W.waterLook?.farA || W.waterLook?.shallow || [.1, .3, .3])) }, uSeaB: { value: new THREE.Vector3(...(W.waterLook?.farB || W.waterLook?.deep || [.01, .08, .14])) }, ...(W.uniforms ? W.uniforms(planet) : {}) },
     vertexShader: VS_HEAD + AIR + GND_VS,
     fragmentShader: PREC + NOISE + AIR + SHADOW + LIGHT + `uniform mat3 uPri; vec3 uPri_dir(){ return normalize(uPri*uKeyDir); }\n` + GND_FS.replace('GROUND', W.ground),
     side: far ? THREE.FrontSide : THREE.FrontSide

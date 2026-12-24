@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { propMaterial, propDepth } from '../gfx/materials.js';
 import { Glows } from '../gfx/particles.js';
-import { G } from '../gfx/env.js';
+import { G, jamLook } from '../gfx/env.js';
 import { V, copies, mesh, group, facing, like } from '../meet/tools.js';
 import { Route, launchAngles, landingAngles } from '../route.js';
 import { clamp, lerp, sstep, sstep5, smin, smax, Rng, TAU, PI } from '../lib/math.js';
@@ -104,7 +104,7 @@ export class Microbes {
   tinge(w) {
     const a = this.P.env.air, K = ['zen', 'mid', 'hor', 'glow']; if (!this.plain) { if (!w) return; this.plain = K.map(k => a[k].clone()); this.jam = [V(.17, .006, .060), V(.34, .020, .10), V(.66, .080, .175), V(.3, .06, .10)]; } if (this.tinged === w) return; this.tinged = w; K.forEach((k, i) => a[k].copy(this.plain[i]).lerp(this.jam[i], w));
   }
-  overhead(C) { const e = this.ends, { P, S } = this; if (!e || !this.hulls[0].visible) return; const f = this.jamF ||= P.lineFrame(S.gulp); G.uJam.value.set(1, e[0], e[1], MAW.R + 1.5); G.uJamT.value.copy(f.t).applyQuaternion(P.quat); G.uJamC.value.copy(f.p).addScaledVector(f.u, MAW.high).applyQuaternion(P.quat).add(P.center).sub(C); }
+  overhead(C) { const e = this.ends, { P, S } = this; if (!e || !this.hulls[0].visible) return; const f = this.jamF ||= P.lineFrame(S.gulp); jamLook([1.10, .32, .42], MAW.half, [.66, .080, .175], [.24, .010, .080], 150); G.uJam.value.set(1, e[0], e[1], MAW.R + 1.5); G.uJamT.value.copy(f.t).applyQuaternion(P.quat); G.uJamC.value.copy(f.p).addScaledVector(f.u, MAW.high).applyQuaternion(P.quat).add(P.center).sub(C); }
 
   // ---- the bear walks beside us for a while, on whichever paws are down, and puts one of them up to wave
   amble(t, now, sp) {
